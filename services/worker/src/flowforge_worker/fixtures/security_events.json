@@ -1,0 +1,22 @@
+{
+  "synthetic": true,
+  "description": "Synthetic security events for local runs and tests. Users use example.com, IPs use the RFC 5737 documentation ranges. Includes deliberate quality defects: one duplicate id, two records that fail event validation, one non-object record.",
+  "records": [
+    {"id": "evt-001", "timestamp": "2026-11-02T08:14:03Z", "severity": "low", "event_type": "login_success", "user": "alice@example.com", "source_ip": "203.0.113.10", "message": "Interactive sign-in from managed device"},
+    {"id": "evt-002", "timestamp": "2026-11-02T08:20:41Z", "severity": "medium", "event_type": "login_failure", "user": "bob@example.com", "source_ip": "198.51.100.23", "message": "Three failed password attempts within 60 seconds"},
+    {"id": "evt-003", "timestamp": "2026-11-02T08:21:12Z", "severity": "high", "event_type": "login_failure", "user": "bob@example.com", "source_ip": "198.51.100.23", "message": "Account locked after repeated failures"},
+    {"id": "evt-004", "timestamp": "2026-11-02T09:02:55Z", "severity": "low", "event_type": "mfa_challenge", "user": "carol@example.com", "source_ip": "203.0.113.44", "message": "MFA challenge passed"},
+    {"id": "evt-005", "timestamp": "2026-11-02T09:47:30Z", "severity": "critical", "event_type": "privilege_change", "user": "dave@example.com", "source_ip": "192.0.2.77", "message": "User added to admin group outside change window"},
+    {"id": "evt-006", "timestamp": "2026-11-02T10:05:18Z", "severity": "medium", "event_type": "policy_change", "user": "erin@example.com", "source_ip": "203.0.113.10", "message": "Bucket policy updated to allow cross-account read"},
+    {"id": "evt-007", "timestamp": "2026-11-02T10:31:09Z", "severity": "low", "event_type": "login_success", "user": "frank@example.com", "source_ip": "203.0.113.61", "message": "Interactive sign-in from managed device"},
+    {"id": "evt-008", "timestamp": "2026-11-02T11:12:47Z", "severity": "high", "event_type": "malware_detected", "user": "grace@example.com", "source_ip": "192.0.2.15", "message": "Endpoint agent quarantined a suspicious file"},
+    {"id": "evt-009", "timestamp": "2026-11-02T11:40:02Z", "severity": "medium", "event_type": "data_export", "user": "heidi@example.com", "source_ip": "198.51.100.90", "message": "Large report export (2.1 GB) to personal storage"},
+    {"id": "evt-010", "timestamp": "2026-11-02T12:03:36Z", "severity": "low", "event_type": "mfa_challenge", "user": "ivan@example.com", "source_ip": "203.0.113.12", "message": "MFA challenge passed"},
+    {"id": "evt-011", "timestamp": "2026-11-02T12:58:20Z", "severity": "high", "event_type": "privilege_change", "user": "judy@example.com", "source_ip": "192.0.2.77", "message": "Service account key created"},
+    {"id": "evt-012", "timestamp": "2026-11-02T13:14:44Z", "severity": "low", "event_type": "login_success", "user": "mallory@example.com", "source_ip": "198.51.100.5", "message": "Sign-in from new location"},
+    {"id": "evt-012", "timestamp": "2026-11-02T13:14:44Z", "severity": "low", "event_type": "login_success", "user": "mallory@example.com", "source_ip": "198.51.100.5", "message": "Sign-in from new location"},
+    {"id": "evt-013", "timestamp": "2026-11-02T14:22:10Z", "event_type": "login_failure", "user": "oscar@example.com", "source_ip": "198.51.100.23", "message": "Record missing severity"},
+    {"id": "evt-014", "timestamp": "2026-11-02T15:09:58Z", "severity": "urgent", "event_type": "policy_change", "user": "peggy@example.com", "source_ip": "203.0.113.10", "message": "Record with a severity outside the allowed set"},
+    "corrupted-line: not a JSON object"
+  ]
+}

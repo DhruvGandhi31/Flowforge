@@ -1,0 +1,10 @@
+# Local development: editable installs of the three Python packages plus test and lint tools.
+# python -m pip install -r requirements-dev.txt
+-e packages/workflow-schema
+-e services/worker
+-e services/control-api
+pytest==9.2.0
+httpx2==2.18.1
+ruff==0.17.8
+mypy==2.5.0
+types-PyYAML==6.0.12.20261220

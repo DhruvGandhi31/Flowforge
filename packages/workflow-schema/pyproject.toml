@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flowforge-workflow-schema"
+version = "0.1.0"
+description = "FlowForge workflow spec schema, validator and run record models."
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0,<7"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flowforge_schema"]

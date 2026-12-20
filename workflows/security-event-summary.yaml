@@ -1,0 +1,14 @@
+# Example from the spec: read synthetic security events, summarise them with a bounded model call.
+name: security-event-summary
+version: 1
+trigger: manual
+policy:
+  allowed_tasks: [read_fixture, summarise_events]
+  max_model_calls: 3
+  max_runtime_seconds: 180
+steps:
+  - id: collect
+    task: read_fixture
+  - id: summarise
+    task: summarise_events
+    depends_on: [collect]
