@@ -1,8 +1,10 @@
-"""Local workflow runner: executes a validated spec in-process, in dependency order.
+"""Step execution, shared by the local runner and the deployed worker Lambda.
 
-It stands in for Step Functions until Milestone 2 and applies the same rules the deployed path
-must: allowlist re-checked at execution time, per-run model budget, wall-clock limit, bounded
-JSON-serialisable step outputs. Fail-fast: after a failed step the remaining steps are skipped.
+``execute_step`` applies the execution-time rules on both paths: allowlist re-checked, params
+re-validated, model budget, wall-clock limit, bounded JSON-serialisable output. ``run_workflow`` is
+the local runner (steps in-process, in dependency order). The deployed path runs one step per
+Lambda invocation under Step Functions and closes the run with ``finalize_record``. Both are
+fail-fast: after a failed step the remaining steps are skipped.
 """
 
 import json
@@ -11,7 +13,7 @@ import threading
 import time
 import uuid
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal
 
 from flowforge_schema import (
@@ -25,7 +27,13 @@ from flowforge_schema import (
     TaskName,
     WorkflowSpec,
 )
-from flowforge_worker.model import ModelBudget, ModelBudgetExceededError, ModelClient, offline_model
+from flowforge_worker.model import (
+    Budget,
+    ModelBudget,
+    ModelBudgetExceededError,
+    ModelClient,
+    offline_model,
+)
 from flowforge_worker.tasks import BUILTIN_TASKS, TaskContext, TaskError, TaskFn
 
 logger = logging.getLogger("flowforge.runner")
@@ -48,6 +56,67 @@ def new_run_id() -> str:
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def new_pending_run(
+    spec: WorkflowSpec,
+    run_id: str,
+    trigger_type: Literal["manual", "schedule"],
+    now: datetime | None = None,
+) -> RunRecord:
+    """The record written at submission, before any step runs."""
+    now = now or _now()
+    return RunRecord(
+        run_id=run_id,
+        workflow_name=spec.name,
+        workflow_version=spec.version,
+        spec_digest=spec.digest(),
+        trigger_type=trigger_type,
+        status=RunStatus.PENDING,
+        submitted_at=now,
+        deadline_at=now + timedelta(seconds=spec.policy.max_runtime_seconds),
+        steps=[
+            StepResult(step_id=s.id, task=s.task, status=StepStatus.PENDING)
+            for s in spec.execution_order()
+        ],
+    )
+
+
+def finalize_record(run: RunRecord, failure: str | None, now: datetime | None = None) -> RunRecord:
+    """Close a run: derive its terminal status from its steps.
+
+    ``failure`` is the error name reported by the orchestrator (e.g. a Step Functions error) when
+    the run ended abnormally. A step still ``running`` never reported back (worker crash or
+    Lambda timeout) and is marked failed with that name; ``pending`` steps are skipped.
+    """
+    steps = [_closed_step(s, failure) for s in run.steps]
+    first_bad = next((s for s in steps if s.status != StepStatus.SUCCEEDED), None)
+    bad_error = first_bad.error if first_bad else None
+    if first_bad is None:
+        status, error = RunStatus.SUCCEEDED, None
+    elif first_bad.status == StepStatus.TIMED_OUT:
+        status, error = RunStatus.TIMED_OUT, bad_error
+    elif bad_error is not None:
+        status, error = RunStatus.FAILED, bad_error
+    else:  # only skipped steps: the run ended before any step could fail
+        message = "run ended before its steps completed"
+        status, error = RunStatus.FAILED, RunError(type=failure or "RunFailed", message=message)
+    return run.model_copy(
+        update={"status": status, "error": error, "steps": steps, "finished_at": now or _now()}
+    )
+
+
+def _closed_step(step: StepResult, failure: str | None) -> StepResult:
+    if step.status == StepStatus.PENDING:
+        return step.model_copy(update={"status": StepStatus.SKIPPED})
+    if step.status == StepStatus.RUNNING:
+        error = RunError(
+            type=failure or "StepIncomplete",
+            message="step did not report a result",
+            step_id=step.step_id,
+        )
+        return step.model_copy(update={"status": StepStatus.FAILED, "error": error})
+    return step
 
 
 def run_workflow(
@@ -73,10 +142,10 @@ def run_workflow(
             results.append(StepResult(step_id=step.id, task=step.task, status=StepStatus.SKIPPED))
             continue
         remaining = deadline - time.monotonic()
-        result = _run_step(spec, step, run_id, outputs, budget, tasks, remaining)
+        result = execute_step(spec, step, run_id, outputs, budget, tasks, remaining)
         logger.info("step finished", extra={**log, "step_id": step.id, "status": result.status})
         results.append(result)
-        if result.status is StepStatus.SUCCEEDED and result.output is not None:
+        if result.status == StepStatus.SUCCEEDED and result.output is not None:
             outputs[step.id] = result.output
         else:
             failure = result
@@ -91,6 +160,7 @@ def run_workflow(
         trigger_type=trigger_type,
         status=status,
         submitted_at=started_at,
+        deadline_at=started_at + timedelta(seconds=spec.policy.max_runtime_seconds),
         started_at=started_at,
         finished_at=_now(),
         model_calls=budget.used,
@@ -102,18 +172,19 @@ def run_workflow(
 def _run_status(failure: StepResult | None) -> RunStatus:
     if failure is None:
         return RunStatus.SUCCEEDED
-    return RunStatus.TIMED_OUT if failure.status is StepStatus.TIMED_OUT else RunStatus.FAILED
+    return RunStatus.TIMED_OUT if failure.status == StepStatus.TIMED_OUT else RunStatus.FAILED
 
 
-def _run_step(
+def execute_step(
     spec: WorkflowSpec,
     step: Step,
     run_id: str,
-    outputs: Mapping[str, dict[str, Any]],
-    budget: ModelBudget,
+    outputs: Mapping[str, Mapping[str, Any]],
+    budget: Budget,
     tasks: Mapping[TaskName, TaskFn],
     remaining_seconds: float,
 ) -> StepResult:
+    """Run one step. ``outputs`` holds at least the outputs of ``step.depends_on``. Never raises."""
     started = _now()
     status = StepStatus.FAILED
     try:
@@ -152,8 +223,8 @@ def _execute(
     spec: WorkflowSpec,
     step: Step,
     run_id: str,
-    outputs: Mapping[str, dict[str, Any]],
-    budget: ModelBudget,
+    outputs: Mapping[str, Mapping[str, Any]],
+    budget: Budget,
     tasks: Mapping[TaskName, TaskFn],
     remaining_seconds: float,
 ) -> dict[str, Any]:

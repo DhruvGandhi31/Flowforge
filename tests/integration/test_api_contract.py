@@ -4,8 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from flowforge_api.app import create_app
+from flowforge_api.executor import LocalExecutor
+from flowforge_api.store import InMemoryStore
 from flowforge_schema import TERMINAL_RUN_STATUSES, RunRecord
-from flowforge_worker.runner import run_workflow
 from flowforge_worker.tasks import BUILTIN_TASKS
 
 EXPECTED_ROUTES = {
@@ -195,10 +196,9 @@ def test_failed_run_exposes_failure_detail(example_yaml):
     def crash(ctx):
         raise RuntimeError("boom")
 
-    def executor(spec, run_id):
-        return run_workflow(spec, run_id=run_id, tasks={**BUILTIN_TASKS, "read_fixture": crash})
-
-    client = TestClient(create_app(executor=executor))
+    store = InMemoryStore()
+    executor = LocalExecutor(store, tasks={**BUILTIN_TASKS, "read_fixture": crash})
+    client = TestClient(create_app(store=store, executor=executor))
     client.post("/workflows", json={"spec_yaml": example_yaml})
     response = _submit(client)
     assert response.status_code == 202

@@ -3,12 +3,24 @@
 import json
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from flowforge_schema import TERMINAL_RUN_STATUSES, RunStatus, StepStatus, parse_spec
+from flowforge_schema import (
+    TERMINAL_RUN_STATUSES,
+    RunError,
+    RunStatus,
+    StepStatus,
+    parse_spec,
+)
 from flowforge_worker.__main__ import main as run_cli
-from flowforge_worker.runner import MAX_OUTPUT_BYTES, run_workflow
+from flowforge_worker.runner import (
+    MAX_OUTPUT_BYTES,
+    finalize_record,
+    new_pending_run,
+    run_workflow,
+)
 from flowforge_worker.tasks import BUILTIN_TASKS, TaskError
 
 
@@ -135,3 +147,71 @@ def test_run_cli(workflows_dir, tmp_path, capsys):
     bad = tmp_path / "bad.yaml"
     bad.write_text("name: bad\n", encoding="utf-8")
     assert run_cli([str(bad)]) == 2
+
+
+# --- run records for the deployed path ----------------------------------------------------------
+
+
+def test_pending_run_lists_steps_in_execution_order_with_a_deadline(example_yaml):
+    spec = parse_spec(example_yaml)
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    run = new_pending_run(spec, "run-1", "manual", now=now)
+    assert run.status is RunStatus.PENDING
+    assert run.deadline_at == now + timedelta(seconds=180)
+    assert [(s.step_id, s.status) for s in run.steps] == [
+        ("collect", StepStatus.PENDING),
+        ("summarise", StepStatus.PENDING),
+    ]
+    assert run.spec_digest == spec.digest()
+
+
+def _with_steps(example_yaml, *statuses, error=None):
+    run = new_pending_run(parse_spec(example_yaml), "run-1", "manual")
+    steps = [
+        s.model_copy(
+            update={"status": status, "error": error if status in ("failed", "timed_out") else None}
+        )
+        for s, status in zip(run.steps, statuses, strict=True)
+    ]
+    return run.model_copy(update={"steps": steps, "status": RunStatus.RUNNING})
+
+
+@pytest.mark.parametrize(
+    ("statuses", "failure", "run_status", "step_statuses", "error_type"),
+    [
+        (("succeeded", "succeeded"), None, "succeeded", ["succeeded", "succeeded"], None),
+        (("failed", "pending"), "StepFailed", "failed", ["failed", "skipped"], "TaskError"),
+        (
+            ("timed_out", "pending"),
+            "StepTimedOut",
+            "timed_out",
+            ["timed_out", "skipped"],
+            "TaskError",
+        ),
+        (
+            ("running", "pending"),
+            "Lambda.Unknown",
+            "failed",
+            ["failed", "skipped"],
+            "Lambda.Unknown",
+        ),
+        (
+            ("pending", "pending"),
+            "States.Timeout",
+            "failed",
+            ["skipped", "skipped"],
+            "States.Timeout",
+        ),
+        (("succeeded", "pending"), None, "failed", ["succeeded", "skipped"], "RunFailed"),
+    ],
+)
+def test_finalize_record_derives_terminal_state(
+    example_yaml, statuses, failure, run_status, step_statuses, error_type
+):
+    error = RunError(type="TaskError", message="boom", step_id="collect")
+    final = finalize_record(_with_steps(example_yaml, *statuses, error=error), failure)
+    assert final.status == run_status
+    assert final.status in TERMINAL_RUN_STATUSES
+    assert [s.status for s in final.steps] == step_statuses
+    assert (final.error.type if final.error else None) == error_type
+    assert final.finished_at is not None

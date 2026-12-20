@@ -21,3 +21,7 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = ["packages/workflow-schema/src", "services/worker/src", "services/control-api/src"]
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*", "mangum.*"]
+ignore_missing_imports = true

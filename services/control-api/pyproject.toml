@@ -9,8 +9,9 @@ description = "FlowForge control API (FastAPI): workflow registry and run submis
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115,<1",
+    "mangum>=0.19,<1",  # API Gateway event <-> ASGI adapter for Lambda
     "flowforge-workflow-schema",
-    # Local executor for Milestone 1; replaced by Step Functions in Milestone 2.
+    # Run persistence (DynamoStore), the shared step runner and the local executor.
     "flowforge-worker",
 ]
 

@@ -1,6 +1,7 @@
 """FlowForge workflow spec schema, validator and run record models."""
 
 from flowforge_schema.loader import MAX_SPEC_BYTES, SpecIssue, SpecValidationError, parse_spec
+from flowforge_schema.registry import RegisteredWorkflow
 from flowforge_schema.runs import (
     TERMINAL_RUN_STATUSES,
     RunError,
@@ -37,6 +38,7 @@ __all__ = [
     "DataQualityParams",
     "Policy",
     "ReadFixtureParams",
+    "RegisteredWorkflow",
     "RunError",
     "RunRecord",
     "RunStatus",

@@ -1,17 +1,26 @@
-"""In-memory registry and run store for Milestone 1 (DynamoDB replaces it in Milestone 2).
+"""Store interface used by the API, and the in-memory store for local runs and tests.
 
-``put_workflow`` is a conditional write, the in-memory equivalent of DynamoDB's
-``attribute_not_exists``: a registered version is never overwritten.
+The deployed store is ``flowforge_worker.store.DynamoStore``; both satisfy ``Store``. Writes here
+mirror DynamoDB's conditional puts: a registered version is never overwritten and a run id is
+created once.
 """
 
 import threading
+from typing import Protocol
 
-from flowforge_api.models import RegisteredWorkflow
-from flowforge_schema import RunRecord
+from flowforge_schema import RegisteredWorkflow, RunRecord
+from flowforge_worker.store import RunExistsError, VersionConflictError
+
+__all__ = ["InMemoryStore", "RunExistsError", "Store", "VersionConflictError"]
 
 
-class VersionConflictError(Exception):
-    pass
+class Store(Protocol):
+    def put_workflow(self, workflow: RegisteredWorkflow) -> tuple[RegisteredWorkflow, bool]: ...
+    def get_workflow(self, name: str, version: int) -> RegisteredWorkflow | None: ...
+    def list_workflows(self) -> list[RegisteredWorkflow]: ...
+    def create_run(self, run: RunRecord) -> None: ...
+    def get_run(self, run_id: str) -> RunRecord | None: ...
+    def list_runs(self, workflow: str | None = None, limit: int = 50) -> list[RunRecord]: ...
 
 
 class InMemoryStore:
@@ -29,10 +38,7 @@ class InMemoryStore:
                 self._workflows[key] = workflow
                 return workflow, True
         if existing.digest != workflow.digest:
-            raise VersionConflictError(
-                f"workflow '{workflow.name}' version {workflow.version} is already registered "
-                "with different content; register a new version instead"
-            )
+            raise VersionConflictError.for_version(workflow.name, workflow.version)
         return existing, False
 
     def get_workflow(self, name: str, version: int) -> RegisteredWorkflow | None:
@@ -43,7 +49,14 @@ class InMemoryStore:
             workflows = list(self._workflows.values())
         return sorted(workflows, key=lambda w: (w.name, w.version))
 
+    def create_run(self, run: RunRecord) -> None:
+        with self._lock:
+            if run.run_id in self._runs:
+                raise RunExistsError(run.run_id)
+            self._runs[run.run_id] = run
+
     def put_run(self, run: RunRecord) -> None:
+        """Overwrite a run record (used by the local executor to save the finished run)."""
         with self._lock:
             self._runs[run.run_id] = run
 
