@@ -1,17 +1,18 @@
 """FlowForge control API: register immutable workflow versions, submit runs, read run history.
 
-Milestone 1 runs workflows synchronously with the local runner, so ``POST /runs`` usually returns
-a terminal status. From Milestone 2 the same endpoint starts a Step Functions execution and
-returns ``pending``/``running``; clients must poll ``GET /runs/{run_id}`` either way.
-No authentication yet: Cognito groups and server-side role checks arrive in Milestone 4.
+``POST /runs`` stores a ``pending`` run record, then hands it to the executor. Deployed, that
+starts a Step Functions execution and returns ``pending``; locally the run finishes inside the
+request. Clients poll ``GET /runs/{run_id}`` either way.
+Deployed behind API Gateway IAM auth until Milestone 4 adds Cognito groups and role checks.
 """
 
-from collections.abc import Callable
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, Response
 
+from flowforge_api.executor import Executor, LocalExecutor
 from flowforge_api.models import (
     ErrorResponse,
     RegisteredWorkflow,
@@ -20,32 +21,22 @@ from flowforge_api.models import (
     SubmitRunRequest,
     WorkflowSummary,
 )
-from flowforge_api.store import InMemoryStore, VersionConflictError
-from flowforge_schema import (
-    NAME_PATTERN,
-    RunRecord,
-    SpecValidationError,
-    WorkflowSpec,
-    parse_spec,
-)
-from flowforge_worker.runner import new_run_id, run_workflow
+from flowforge_api.store import InMemoryStore, Store, VersionConflictError
+from flowforge_schema import NAME_PATTERN, RunRecord, SpecValidationError, parse_spec
+from flowforge_worker.runner import new_pending_run, new_run_id
 
-Executor = Callable[[WorkflowSpec, str], RunRecord]
+logger = logging.getLogger("flowforge.api")
 
 
-def run_locally(spec: WorkflowSpec, run_id: str) -> RunRecord:
-    return run_workflow(spec, run_id=run_id, trigger_type="manual")
-
-
-def get_store(request: Request) -> InMemoryStore:
-    return cast(InMemoryStore, request.app.state.store)
+def get_store(request: Request) -> Store:
+    return cast(Store, request.app.state.store)
 
 
 def get_executor(request: Request) -> Executor:
     return cast(Executor, request.app.state.executor)
 
 
-StoreDep = Annotated[InMemoryStore, Depends(get_store)]
+StoreDep = Annotated[Store, Depends(get_store)]
 ExecutorDep = Annotated[Executor, Depends(get_executor)]
 NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"model": ErrorResponse}}
 
@@ -112,8 +103,11 @@ def submit_run(body: SubmitRunRequest, store: StoreDep, execute: ExecutorDep) ->
     workflow = store.get_workflow(body.workflow, body.version)
     if workflow is None:
         raise HTTPException(status_code=404, detail="workflow version not found")
-    record = execute(workflow.spec, new_run_id())
-    store.put_run(record)
+    run = new_pending_run(workflow.spec, new_run_id(), trigger_type="manual")
+    store.create_run(run)
+    record = execute.start(workflow.spec, run)
+    extra = {"run_id": run.run_id, "workflow": run.workflow_name, "status": record.status}
+    logger.info("run submitted", extra={**extra, "workflow_version": run.workflow_version})
     return record
 
 
@@ -134,9 +128,15 @@ def get_run(run_id: Annotated[str, Path(max_length=64)], store: StoreDep) -> Run
     return run
 
 
-def create_app(store: InMemoryStore | None = None, executor: Executor | None = None) -> FastAPI:
-    app = FastAPI(title="FlowForge control API", version="0.1.0")
-    app.state.store = store or InMemoryStore()
-    app.state.executor = executor or run_locally
+def create_app(store: Store | None = None, executor: Executor | None = None) -> FastAPI:
+    """Defaults to the in-memory store and in-process execution (local use and tests)."""
+    store = store or InMemoryStore()
+    if executor is None:
+        if not isinstance(store, InMemoryStore):
+            raise ValueError("pass an executor when using a persistent store")
+        executor = LocalExecutor(store)
+    app = FastAPI(title="FlowForge control API", version="0.2.0")
+    app.state.store = store
+    app.state.executor = executor
     app.include_router(router)
     return app

@@ -1,0 +1,58 @@
+# Manual deploy of the app stack through GitHub OIDC (no stored AWS keys).
+# The job runs in the `dev` environment: give it required reviewers in the repo settings so every
+# plan/apply waits for your approval. The deploy role trusts only this repo + environment.
+#
+# Repository variables needed: AWS_REGION, AWS_DEPLOY_ROLE_ARN, TF_STATE_BUCKET (bootstrap
+# outputs) and ALERT_EMAIL (environment variable on `dev`).
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan only, or plan and apply"
+        type: choice
+        options: [plan, apply]
+        default: plan
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for sts:AssumeRoleWithWebIdentity
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_region: ${{ vars.AWS_REGION }}
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+    defaults:
+      run:
+        working-directory: infra/terraform/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build Lambda package
+        working-directory: .
+        run: python scripts/build_lambda.py
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.16.5
+      - run: >-
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="region=${{ vars.AWS_REGION }}"
+      - run: terraform plan -input=false -out=tfplan
+      - if: inputs.action == 'apply'
+        run: terraform apply -input=false tfplan

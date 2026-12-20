@@ -5,9 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "flowforge-worker"
 version = "0.1.0"
-description = "FlowForge built-in task implementations and the local workflow runner."
+description = "FlowForge built-in tasks, local runner, worker Lambda and DynamoDB/S3 persistence."
 requires-python = ">=3.12"
-dependencies = ["flowforge-workflow-schema"]
+dependencies = [
+    "flowforge-workflow-schema",
+    # Provided by the Lambda runtime; not bundled into the deployment zip.
+    "boto3>=1.35",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/flowforge_worker"]

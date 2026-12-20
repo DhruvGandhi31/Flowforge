@@ -10,6 +10,18 @@ dist/
 .mypy_cache/
 .coverage
 
+# Terraform (commit .terraform.lock.hcl and *.example files only)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+backend.hcl
+
 # Local config and secrets (commit only .env.example)
 .env
 .env.*

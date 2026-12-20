@@ -1,0 +1,9 @@
+# Third-party packages bundled into build/lambda.zip (python3.12, arm64). boto3/botocore are
+# provided by the Lambda runtime and deliberately not bundled. Keep in step with the versions in
+# the dev environment.
+fastapi==0.168.3
+starlette==1.11.2
+pydantic==2.14.4
+pydantic-core==2.50.5
+PyYAML==6.0.5
+mangum==0.22.0

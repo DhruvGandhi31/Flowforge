@@ -3,25 +3,32 @@
 **Assets:** workflow specs and their policies; run records and artefacts; model budget and cloud
 spend; AWS credentials and secrets (none held by the API); approval decisions.
 
-**Trust boundaries:** spec authors and operators (untrusted input) -> control API; run inputs and
-fixture data -> tasks; model output -> task results; task code -> AWS (from M2).
+**Trust boundaries:**
+- spec authors and operators (untrusted input) -> API Gateway -> control API
+- the API -> Step Functions -> worker
+- fixture and upstream data -> tasks
+- model output -> task results
+- CI -> AWS, through the OIDC deploy role
 
 | # | Threat | Mitigation | Status |
 |---|---|---|---|
-| T1 | A spec smuggles a wider policy past review (duplicate YAML keys, type coercion) | Duplicate keys rejected; strict types (`on`, `no`, `"1"`, `1.0` not coerced); unknown keys rejected | M1, tested |
+| T1 | A spec smuggles a wider policy past review (duplicate YAML keys, type coercion) | Duplicate keys rejected; strict types; unknown keys rejected | M1, tested |
 | T2 | YAML parser abuse (alias bomb, object tags, huge input) | Aliases rejected, `SafeLoader` only, 64 KiB cap | M1, tested |
-| T3 | A workflow runs a task outside its allowlist | Validated at registration; re-checked by the runner at execution | M1, tested |
-| T4 | Path traversal through task params | Fixture names are bare identifiers; runner re-validates params; reader checks a fixture allowlist | M1, tested |
-| T5 | A registered version is changed after review | Content digest; same version with a different digest returns 409; runs pin the digest | M1, tested |
-| T6 | Runaway cost or runtime | Per-run `max_model_calls` and `max_runtime_seconds` with platform ceilings; outputs capped at 256 KiB | M1 local; deployed limits in M2 |
-| T7 | Prompt injection makes the LLM call a tool outside the allowlist | Model output stored only as a bounded string, never parsed into actions; prompt marks event data as untrusted | M1 partial; tool allowlist and injection fixture test in M4 |
-| T8 | Sensitive data leaks through errors or logs | Unexpected exceptions recorded and logged by type only; prompts are not logged | M1, tested |
-| T9 | An operator approves their own side-effecting step, or roles are bypassed | Cognito groups enforced server-side; approver identity and scope checked before resuming the task token | M3/M4 |
-| T10 | Duplicate deliveries cause double execution | Idempotency key on submission, conditional DynamoDB writes, stable task IDs; at-least-once, never claimed exactly-once | M3 |
-| T11 | The API or a task gains broad AWS rights | Pre-created per-task-type roles, separate deploy and runtime roles, no IAM admin in the API, OIDC CI | M2 |
-| T12 | A user script reaches the internet or undeclared secrets | Container Lambda in a VPC with no internet route (S3 gateway endpoint only), permission boundary, declared secrets only | M5 |
-| T13 | Secrets committed to the repo | Secret scanning in CI; `.env` ignored; config via env vars and Secrets Manager | `.gitignore` in M1; CI scan in M2 |
+| T3 | A workflow runs a task outside its allowlist | Checked at registration and again at execution (local and worker) | M1, tested |
+| T4 | Path traversal through task params | Bare-identifier fixture names; params re-validated at execution; fixture allowlist | M1, tested |
+| T5 | A registered version or registry item is changed after review | Insert-only conditional put (409 on change); worker re-validates the stored spec and refuses a digest mismatch | M1 + M2, tested |
+| T6 | Runaway cost or runtime | Per-run budget as a conditional DynamoDB counter; deadline per run capped by the Lambda timeout; 256 KiB outputs; API throttling; budget alert | M2, tested (moto) |
+| T7 | Prompt injection makes the LLM call a tool outside the allowlist | Model output is a bounded string, never parsed into actions; event data marked untrusted in the prompt | Partial; tool allowlist and injection test in M4 |
+| T8 | Sensitive data leaks through errors or logs | Unexpected exceptions recorded by type only; Step Functions `Cause` never stored; no execution data in Step Functions logs; prompts not logged | M1 + M2, tested |
+| T9 | Unauthenticated callers, or an operator approving their own step | IAM (SigV4) auth on every route until M4; then Cognito groups enforced server-side, approver identity checked before resuming | Interim in M2; M3/M4 |
+| T10 | Duplicate deliveries cause double execution | Conditional run creation; execution name = run id; conditional step claim and finish; finished runs never reopened; at-least-once, not exactly-once | M2, tested; retries and idempotency keys in M3 |
+| T11 | The API, a task or CI gains broad AWS rights | One least-privilege runtime role per component under a permission boundary; no IAM rights at runtime; the deploy role can create only boundary-carrying `flowforge-runtime-*` roles, trusts one repo + environment, and has no data-plane access | M2 (CI path not yet exercised) |
+| T12 | A user script reaches the internet or undeclared secrets | Container Lambda in a VPC with no internet route, boundary, declared secrets only | M5 |
+| T13 | Secrets committed to the repo or state | gitleaks on every push and PR (full history); `.env`, `*.tfvars`, `backend.hcl` and state git-ignored; state bucket encrypted, versioned, TLS-only | M2 |
 
-**Accepted for M1:** no authentication (local only), in-memory state, and in-process timeouts that
-cannot kill a hung task thread (the run is marked `timed_out` and the thread is left as a daemon).
-Step Functions and Lambda timeouts replace this in M2.
+**Accepted for now:**
+- Deployed callers need AWS credentials (IAM auth) until Cognito arrives in M4.
+- There are no retries, so a transient Lambda error fails the run (M3).
+- A Step Functions-level timeout or a manual abort skips `Finalize` and leaves the run `running`;
+  reconciliation is proposed for M3.
+- A hung task thread inside a warm Lambda can linger after its step was recorded `timed_out`.
