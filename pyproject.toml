@@ -1,0 +1,23 @@
+# Repo-level tool configuration only. The installable packages live in
+# packages/workflow-schema, services/worker and services/control-api.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["packages/workflow-schema/src", "services/worker/src", "services/control-api/src"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "ANN", "S", "RUF", "PT", "N", "C4", "RET"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers", "-ra"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = ["packages/workflow-schema/src", "services/worker/src", "services/control-api/src"]

@@ -1,0 +1,137 @@
+"""Local runner: happy paths, failure handling, policy limits, CLI."""
+
+import json
+import time
+import uuid
+
+import pytest
+
+from flowforge_schema import TERMINAL_RUN_STATUSES, RunStatus, StepStatus, parse_spec
+from flowforge_worker.__main__ import main as run_cli
+from flowforge_worker.runner import MAX_OUTPUT_BYTES, run_workflow
+from flowforge_worker.tasks import BUILTIN_TASKS, TaskError
+
+
+def _with(task_name, fn):
+    return {**BUILTIN_TASKS, task_name: fn}
+
+
+def test_example_workflow_succeeds(example_yaml):
+    spec = parse_spec(example_yaml)
+    record = run_workflow(spec)
+    assert record.status is RunStatus.SUCCEEDED
+    assert uuid.UUID(record.run_id)
+    assert record.workflow_name == "security-event-summary"
+    assert record.workflow_version == 1
+    assert record.spec_digest == spec.digest()
+    assert record.trigger_type == "manual"
+    assert record.model_calls == 1
+    assert record.error is None
+    assert [(s.step_id, s.status) for s in record.steps] == [
+        ("collect", StepStatus.SUCCEEDED),
+        ("summarise", StepStatus.SUCCEEDED),
+    ]
+    assert record.steps[1].output["aggregates"]["valid_events"] == 13
+    assert record.started_at <= record.finished_at
+
+
+def test_data_quality_workflow_makes_no_model_calls(workflows_dir):
+    spec = parse_spec((workflows_dir / "event-data-quality.yaml").read_text(encoding="utf-8"))
+    record = run_workflow(spec)
+    assert record.status is RunStatus.SUCCEEDED
+    assert record.model_calls == 0
+    assert record.steps[1].output["duplicate_ids"] == ["evt-012"]
+
+
+def test_task_crash_fails_run_skips_rest_and_hides_exception_text(example_yaml):
+    def crash(ctx):
+        raise RuntimeError("secret-value-123 leaked in an exception message")
+
+    record = run_workflow(parse_spec(example_yaml), tasks=_with("read_fixture", crash))
+    assert record.status is RunStatus.FAILED
+    assert [s.status for s in record.steps] == [StepStatus.FAILED, StepStatus.SKIPPED]
+    assert record.error is not None
+    assert record.error.model_dump() == {
+        "type": "RuntimeError",
+        "message": "unhandled error in task",
+        "step_id": "collect",
+    }
+    assert "secret-value-123" not in record.model_dump_json()
+
+
+def test_expected_task_error_message_is_kept(example_yaml):
+    def refuse(ctx):
+        raise TaskError("fixture is empty")
+
+    record = run_workflow(parse_spec(example_yaml), tasks=_with("read_fixture", refuse))
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert (record.error.type, record.error.message) == ("TaskError", "fixture is empty")
+
+
+def test_hung_task_times_out_at_max_runtime(base_spec, to_yaml):
+    base_spec["policy"]["max_runtime_seconds"] = 1
+
+    def hang(ctx):
+        time.sleep(5)
+        return {"records": []}
+
+    start = time.monotonic()
+    record = run_workflow(parse_spec(to_yaml(base_spec)), tasks=_with("read_fixture", hang))
+    elapsed = time.monotonic() - start
+    assert record.status is RunStatus.TIMED_OUT
+    assert [s.status for s in record.steps] == [StepStatus.TIMED_OUT, StepStatus.SKIPPED]
+    assert record.error is not None
+    assert record.error.type == "StepTimeoutError"
+    assert elapsed < 3
+
+
+def test_model_budget_is_per_run_and_enforced(base_spec, to_yaml):
+    base_spec["policy"]["max_model_calls"] = 1
+
+    def greedy(ctx):
+        ctx.budget.call("first")
+        ctx.budget.call("second")
+        return {}
+
+    record = run_workflow(parse_spec(to_yaml(base_spec)), tasks=_with("summarise_events", greedy))
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert record.error.type == "ModelBudgetExceededError"
+    assert record.model_calls == 1
+
+
+@pytest.mark.parametrize(
+    ("output", "message"),
+    [
+        (["not", "an", "object"], "must be a JSON object"),
+        ({"when": object()}, "not JSON-serialisable"),
+        ({"blob": "x" * MAX_OUTPUT_BYTES}, "exceeds"),
+    ],
+)
+def test_step_output_must_be_bounded_json(example_yaml, output, message):
+    record = run_workflow(parse_spec(example_yaml), tasks=_with("read_fixture", lambda _: output))
+    assert record.status is RunStatus.FAILED
+    assert record.error is not None
+    assert record.error.type == "TaskError"
+    assert message in record.error.message
+
+
+def test_runs_always_reach_a_terminal_state(example_yaml):
+    spec = parse_spec(example_yaml)
+    outcomes = [
+        run_workflow(spec),
+        run_workflow(spec, tasks=_with("read_fixture", lambda _: 1 / 0)),
+    ]
+    assert all(r.status in TERMINAL_RUN_STATUSES for r in outcomes)
+    assert all(
+        s.status not in (StepStatus.PENDING, StepStatus.RUNNING) for r in outcomes for s in r.steps
+    )
+
+
+def test_run_cli(workflows_dir, tmp_path, capsys):
+    assert run_cli([str(workflows_dir / "security-event-summary.yaml")]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "succeeded"
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("name: bad\n", encoding="utf-8")
+    assert run_cli([str(bad)]) == 2

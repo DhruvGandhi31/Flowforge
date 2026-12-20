@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flowforge-control-api"
+version = "0.1.0"
+description = "FlowForge control API (FastAPI): workflow registry and run submission."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "flowforge-workflow-schema",
+    # Local executor for Milestone 1; replaced by Step Functions in Milestone 2.
+    "flowforge-worker",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flowforge_api"]
