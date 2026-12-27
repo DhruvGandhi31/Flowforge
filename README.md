@@ -70,7 +70,7 @@ logging.
 | Milestone | Scope | State |
 |---|---|---|
 | 1. Local core | Spec schema, validator, local runner, API contract tests | done |
-| 2. Deployed path | Step Functions, Lambda, DynamoDB, S3, Terraform, OIDC CI, budget alert | **built; bootstrap stack deployed, app stack and smoke test pending** |
+| 2. Deployed path | Step Functions, Lambda, DynamoDB, S3, Terraform, OIDC CI, budget alert | done: deployed, smoke test passed ([results](docs/benchmark.md#milestone-2-runs)) |
 | 3. Reliability | Schedules, retries with backoff, idempotency keys, approval gate, failure injection | not started |
 | 4. AI, access, UI | One bounded LLM task, Cognito roles, React console, security tests (**ship line**) | not started |
 | 5. Script task | Your own script as a container-image Lambda in a VPC with no internet route | not started |
