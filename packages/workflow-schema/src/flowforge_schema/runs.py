@@ -43,7 +43,8 @@ class StepResult(BaseModel):
     status: StepStatus
     started_at: datetime | None = None
     finished_at: datetime | None = None
-    output: dict[str, Any] | None = None
+    output: dict[str, Any] | None = None  # inline (local runner)
+    artefact_key: str | None = None  # S3 key of the output (deployed runs)
     error: RunError | None = None
 
 
@@ -55,6 +56,7 @@ class RunRecord(BaseModel):
     trigger_type: Literal["manual", "schedule"]
     status: RunStatus
     submitted_at: datetime
+    deadline_at: datetime | None = None  # submitted_at + policy.max_runtime_seconds
     started_at: datetime | None = None
     finished_at: datetime | None = None
     model_calls: int = 0

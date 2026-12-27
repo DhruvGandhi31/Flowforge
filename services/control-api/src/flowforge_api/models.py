@@ -5,7 +5,17 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from flowforge_schema import MAX_SPEC_BYTES, SpecIssue, WorkflowName, WorkflowSpec
+from flowforge_schema import MAX_SPEC_BYTES, RegisteredWorkflow, SpecIssue, WorkflowName
+
+__all__ = [
+    "ErrorResponse",
+    "RegisterWorkflowRequest",
+    "RegisteredWorkflow",
+    "SpecErrorDetail",
+    "SpecErrorResponse",
+    "SubmitRunRequest",
+    "WorkflowSummary",
+]
 
 
 class _Request(BaseModel):
@@ -19,18 +29,6 @@ class RegisterWorkflowRequest(_Request):
 class SubmitRunRequest(_Request):
     workflow: WorkflowName
     version: int = Field(ge=1, strict=True)
-
-
-class RegisteredWorkflow(BaseModel):
-    """A stored, immutable workflow version."""
-
-    name: str
-    version: int
-    digest: str
-    trigger_type: Literal["manual", "schedule"]
-    registered_at: datetime
-    spec: WorkflowSpec
-    spec_yaml: str
 
 
 class WorkflowSummary(BaseModel):

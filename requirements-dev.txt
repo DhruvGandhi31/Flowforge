@@ -8,3 +8,5 @@ httpx2==2.18.1
 ruff==0.17.8
 mypy==2.5.0
 types-PyYAML==6.0.12.20261220
+boto3==1.45.5
+moto[dynamodb,s3,stepfunctions]==5.2.7

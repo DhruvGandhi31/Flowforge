@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     record = run_workflow(spec)
     print(record.model_dump_json(indent=2))
-    return 0 if record.status is RunStatus.SUCCEEDED else 1
+    return 0 if record.status == RunStatus.SUCCEEDED else 1
 
 
 if __name__ == "__main__":

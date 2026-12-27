@@ -1,17 +1,24 @@
 """Model access for tasks, metered by the workflow's ``max_model_calls`` policy.
 
-Tasks never hold a model client directly: they call ``ModelBudget.call``, which refuses once the
-run's budget is spent. Milestone 1 ships only an offline stand-in; a real client arrives in M4.
+Tasks never hold a model client directly: they call ``Budget.call``, which refuses once the run's
+budget is spent. ``ModelBudget`` counts in memory (local runner); the deployed worker counts with a
+conditional DynamoDB update (``flowforge_worker.store.DynamoBudget``) because a run's steps execute
+in separate Lambda invocations. Only an offline stand-in model exists until Milestone 4.
 """
 
 import threading
 from collections.abc import Callable
+from typing import Protocol
 
 ModelClient = Callable[[str], str]
 
 
 class ModelBudgetExceededError(Exception):
     pass
+
+
+class Budget(Protocol):
+    def call(self, prompt: str) -> str: ...
 
 
 def offline_model(prompt: str) -> str:

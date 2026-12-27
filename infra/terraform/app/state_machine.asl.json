@@ -1,0 +1,113 @@
+{
+  "Comment": "FlowForge run executor. One state machine serves every workflow: the execution input carries the run id and its step ids in dependency order. Steps run one at a time and the first failure stops the run; Finalize then writes the terminal run record. Retries arrive in Milestone 3.",
+  "TimeoutSeconds": 4500,
+  "StartAt": "Init",
+  "States": {
+    "Init": {
+      "Type": "Pass",
+      "Parameters": {
+        "run_id.$": "$.run_id",
+        "step_ids.$": "$.step_ids",
+        "failure": null
+      },
+      "Next": "RunSteps"
+    },
+    "RunSteps": {
+      "Type": "Map",
+      "ItemsPath": "$.step_ids",
+      "MaxConcurrency": 1,
+      "ItemSelector": {
+        "action": "run_step",
+        "run_id.$": "$.run_id",
+        "step_id.$": "$$.Map.Item.Value"
+      },
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "RunStep",
+        "States": {
+          "RunStep": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${worker_function_arn}",
+              "Payload.$": "$"
+            },
+            "OutputPath": "$.Payload",
+            "Next": "CheckStep"
+          },
+          "CheckStep": {
+            "Type": "Choice",
+            "Choices": [
+              {
+                "Variable": "$.status",
+                "StringEquals": "succeeded",
+                "Next": "StepSucceeded"
+              },
+              {
+                "Variable": "$.status",
+                "StringEquals": "timed_out",
+                "Next": "StepTimedOut"
+              }
+            ],
+            "Default": "StepFailed"
+          },
+          "StepSucceeded": {
+            "Type": "Succeed"
+          },
+          "StepTimedOut": {
+            "Type": "Fail",
+            "Error": "StepTimedOut"
+          },
+          "StepFailed": {
+            "Type": "Fail",
+            "Error": "StepFailed"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "Finalize"
+        }
+      ],
+      "Next": "Finalize"
+    },
+    "Finalize": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${worker_function_arn}",
+        "Payload": {
+          "action": "finalize",
+          "run_id.$": "$.run_id",
+          "failure.$": "$.failure"
+        }
+      },
+      "OutputPath": "$.Payload",
+      "Next": "RunOutcome"
+    },
+    "RunOutcome": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.status",
+          "StringEquals": "succeeded",
+          "Next": "RunSucceeded"
+        }
+      ],
+      "Default": "RunFailed"
+    },
+    "RunSucceeded": {
+      "Type": "Succeed"
+    },
+    "RunFailed": {
+      "Type": "Fail",
+      "Error": "RunFailed",
+      "Cause": "A step failed or timed out; see the run record."
+    }
+  }
+}

@@ -25,7 +25,7 @@ from flowforge_schema import (
     TaskName,
     TaskParams,
 )
-from flowforge_worker.model import ModelBudget
+from flowforge_worker.model import Budget
 
 MAX_PROMPT_EVENTS: Final = 20
 MAX_MESSAGE_CHARS: Final = 200
@@ -44,7 +44,7 @@ class TaskContext:
     step: Step
     params: TaskParams
     inputs: Mapping[str, Mapping[str, Any]]  # outputs of the steps in step.depends_on
-    budget: ModelBudget
+    budget: Budget
 
 
 TaskFn = Callable[[TaskContext], dict[str, Any]]
