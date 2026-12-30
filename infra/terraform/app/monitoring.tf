@@ -13,7 +13,7 @@ resource "aws_sns_topic_subscription" "email" {
 
 resource "aws_cloudwatch_metric_alarm" "run_failures" {
   alarm_name          = "${var.project}-run-failures"
-  alarm_description   = "At least one FlowForge run failed, timed out or was aborted in 5 minutes."
+  alarm_description   = "At least one JobPermit run failed, timed out or was aborted in 5 minutes."
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
   threshold           = 1

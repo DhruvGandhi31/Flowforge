@@ -1,4 +1,4 @@
-"""FlowForge control API: register immutable workflow versions, submit runs, read run history.
+"""JobPermit control API: register immutable workflow versions, submit runs, read run history.
 
 ``POST /runs`` stores a ``pending`` run record, then hands it to the executor. Deployed, that
 starts a Step Functions execution and returns ``pending``; locally the run finishes inside the
@@ -251,7 +251,7 @@ def create_app(
         if not isinstance(store, InMemoryStore):
             raise ValueError("pass an executor when using a persistent store")
         executor = LocalExecutor(store)
-    app = FastAPI(title="FlowForge control API", version="0.3.0")
+    app = FastAPI(title="JobPermit control API", version="0.3.0")
     app.state.store = store
     app.state.executor = executor
     app.state.schedules = schedules or NoSchedules()

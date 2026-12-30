@@ -1,7 +1,10 @@
-# FlowForge
+# JobPermit
 
 **A guardrailed workflow runner on AWS.** Teams run validated, versioned automation jobs on shared
 serverless infrastructure. Limits are enforced in code, and every run is recorded.
+
+The name comes from the industrial *permit to work*: a risky job doesn't start until it has been
+checked, authorised and recorded. JobPermit applies the same rule to automation jobs.
 
 ## Why this exists
 
@@ -19,10 +22,10 @@ The scripts work, but how they run causes problems:
 The two usual fixes both hurt. Give everyone AWS access, and the risk just moves to the cloud.
 Send every job through a platform team, and the job waits in a queue.
 
-FlowForge is the middle path:
+JobPermit is the middle path:
 1. **Describe** a job as a short YAML workflow: steps from an approved task catalogue, plus a
    policy that says which tasks it may use, how many model calls it gets and how long it may run.
-2. **Register** it. FlowForge validates the workflow and freezes it as an immutable version.
+2. **Register** it. JobPermit validates the workflow and freezes it as an immutable version.
 3. **Run** it on AWS. The policy is enforced at every step, under least-privilege roles that
    nobody has to hand out, and every run leaves a complete record.
 
@@ -38,7 +41,7 @@ around it.
 | A registered version can't change afterwards | Versions are insert-only and identified by a SHA-256 content digest. Each run pins the digest, and the worker refuses to run a step if the stored spec no longer matches it. | M1, M2 |
 | Limits hold even if the spec author or the model misbehaves | Model calls are counted with a conditional DynamoDB write. Each run has a deadline. Step outputs are capped at 256 KiB. The API is throttled, and an AWS Budget sends a monthly alert. | M1, M2 |
 | Model output is treated as data, never as instructions | The summary is stored as a bounded string and never parsed into actions. A test that a prompt injection can't reach a tool outside the allowlist comes in M4. | M1 (partial) |
-| A duplicate submission or delivery doesn't re-run work | Repeating an `Idempotency-Key` returns the first run. Every state change is a conditional write, and each Step Functions execution is named after its run id. Delivery is at-least-once; FlowForge never claims exactly-once. | M2, M3 |
+| A duplicate submission or delivery doesn't re-run work | Repeating an `Idempotency-Key` returns the first run. Every state change is a conditional write, and each Step Functions execution is named after its run id. Delivery is at-least-once; JobPermit never claims exactly-once. | M2, M3 |
 | A passing AWS error doesn't fail a run | Transient errors are retried up to 3 times with backoff. A retry takes the step over, and the earlier attempt can no longer record a result. | M3 |
 | Every run that executes ends in a recorded final state | A finalize step runs after the steps whether they passed or failed. Unexpected errors are recorded by type only, never as raw exception text. If an execution is aborted or hits its own timeout, an EventBridge rule triggers the finalize step instead. | M2, M3 |
 | Runtime code can't widen its own permissions | Each component has its own least-privilege role under a permission boundary. CI deploys through GitHub OIDC with no stored keys. | M2 |
@@ -221,6 +224,10 @@ cd ../bootstrap && terraform destroy                # deploy role, boundary, bud
 
 ## Repository layout
 
+The project was first called FlowForge. The Python packages, environment variables and AWS resources
+still use `flowforge` as their identifier, because renaming the deployed tables and buckets would
+mean recreating them.
+
 ```
 packages/workflow-schema/   flowforge_schema: spec model, validator, strict YAML loader, run/registry records
 services/worker/            flowforge_worker: tasks, step runner, worker Lambda, DynamoDB/S3 store
@@ -234,7 +241,7 @@ tests/{unit,integration,security}/
 docs/                       architecture, threat model, runbook, benchmark
 ```
 
-## What FlowForge is not
+## What JobPermit is not
 
 - **Not an agent framework.** The model never chooses actions; workflows are fixed lists of
   approved steps.

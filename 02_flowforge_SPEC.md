@@ -1,4 +1,4 @@
-# FlowForge — Guardrailed Workflow Runner (MVP)
+# JobPermit — Guardrailed Workflow Runner (MVP)
 
 > **Agent brief.** Read `CLAUDE.md` first (git policy, milestone protocol, working rules).
 > Build milestone by milestone. Stop at the end of each one and report. Ship line = end of Milestone 4.
