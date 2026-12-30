@@ -38,11 +38,12 @@ around it.
 | A registered version can't change afterwards | Versions are insert-only and identified by a SHA-256 content digest. Each run pins the digest, and the worker refuses to run a step if the stored spec no longer matches it. | M1, M2 |
 | Limits hold even if the spec author or the model misbehaves | Model calls are counted with a conditional DynamoDB write. Each run has a deadline. Step outputs are capped at 256 KiB. The API is throttled, and an AWS Budget sends a monthly alert. | M1, M2 |
 | Model output is treated as data, never as instructions | The summary is stored as a bounded string and never parsed into actions. A test that a prompt injection can't reach a tool outside the allowlist comes in M4. | M1 (partial) |
-| A duplicate delivery doesn't re-run work | Every state change is a conditional write, and each Step Functions execution is named after its run id. Delivery is at-least-once; FlowForge never claims exactly-once. | M2 |
-| Every run that executes ends in a recorded final state | A finalize step runs after the steps whether they passed or failed. Unexpected errors are recorded by type only, never as raw exception text. Exception until M3: an execution aborted by hand, or stopped by the state machine's own timeout, is left `running`. | M2 |
+| A duplicate submission or delivery doesn't re-run work | Repeating an `Idempotency-Key` returns the first run. Every state change is a conditional write, and each Step Functions execution is named after its run id. Delivery is at-least-once; FlowForge never claims exactly-once. | M2, M3 |
+| A passing AWS error doesn't fail a run | Transient errors are retried up to 3 times with backoff. A retry takes the step over, and the earlier attempt can no longer record a result. | M3 |
+| Every run that executes ends in a recorded final state | A finalize step runs after the steps whether they passed or failed. Unexpected errors are recorded by type only, never as raw exception text. If an execution is aborted or hits its own timeout, an EventBridge rule triggers the finalize step instead. | M2, M3 |
 | Runtime code can't widen its own permissions | Each component has its own least-privilege role under a permission boundary. CI deploys through GitHub OIDC with no stored keys. | M2 |
 | Users never handle AWS credentials | Planned: Cognito login with `operator` and `approver` roles enforced server-side. Until then the API uses IAM auth, so callers sign requests with AWS credentials. | M4 |
-| Side-effecting steps wait for a human approver | Planned: a Step Functions callback; the approver's identity is checked before the run resumes. | M3 |
+| Side-effecting steps wait for a human approver | The run pauses on a Step Functions callback. Only identities on the approver allowlist can decide, and the worker refuses to run the step without a recorded approval. | M3 |
 
 ## How a run works
 
@@ -51,7 +52,8 @@ caller --signed request--> API Gateway --> control API (Lambda, FastAPI)
                                               | stores the run as "pending" (DynamoDB)
                                               | starts an execution named after the run id
                                               v
-                                       Step Functions: one step at a time
+                                       Step Functions: one step at a time, retries with
+                                       backoff, waits for approval before a side effect
                                               |
                                               v
                                        worker Lambda: checks policy, runs the task,
@@ -71,12 +73,11 @@ logging.
 |---|---|---|
 | 1. Local core | Spec schema, validator, local runner, API contract tests | done |
 | 2. Deployed path | Step Functions, Lambda, DynamoDB, S3, Terraform, OIDC CI, budget alert | done: deployed, smoke test passed ([results](docs/benchmark.md#milestone-2-runs)) |
-| 3. Reliability | Schedules, retries with backoff, idempotency keys, approval gate, failure injection | not started |
+| 3. Reliability | Schedules, retries with backoff, idempotency keys, approval gate, failure injection | **built and tested locally; not deployed yet** |
 | 4. AI, access, UI | One bounded LLM task, Cognito roles, React console, security tests (**ship line**) | not started |
 | 5. Script task | Your own script as a container-image Lambda in a VPC with no internet route | not started |
 
-Not built yet: an offline stub stands in for the LLM until M4. There are no retries or schedules
-until M3, and no console until M4.
+Not built yet: an offline stub stands in for the LLM until M4, and there is no console until M4.
 
 Decisions made at project start: auth is a Cognito user pool with the groups `operator` and
 `approver`; the region is `ap-southeast-2`; the M5 script task runs as a container-image Lambda.
@@ -124,8 +125,13 @@ steps:
     depends_on: [collect]
 ```
 
-- **Built-in tasks:** `read_fixture`, `summarise_events` and `data_quality_report` (params:
-  `required_fields: [...]`).
+- **Built-in tasks:** `read_fixture`, `summarise_events`, `data_quality_report` (params:
+  `required_fields: [...]`) and `publish_report`.
+- **Approval:** `publish_report` is the one side-effecting task. It always waits for an approver,
+  and a workflow can have only one such step. See `workflows/approved-quality-report.yaml`; locally,
+  run it with `--approve`.
+- **Schedules:** times are UTC. The schedule follows the workflow's latest registered version. To
+  stop it, register a newer version with `trigger: manual`.
 - **Strict schema:** unknown keys are rejected anywhere in the spec. Every validation problem is
   reported at once, each with its location.
 - **Full rules:** see [docs/architecture.md](docs/architecture.md#validation-rules).
@@ -134,12 +140,13 @@ steps:
 
 | Method and path | Success | Errors |
 |---|---|---|
-| `POST /workflows` `{spec_yaml}` | 201 registered, 200 identical version already registered | 409 same version with different content, 422 invalid spec |
+| `POST /workflows` `{spec_yaml}` | 201 registered, 200 identical version already registered | 409 same version with different content, 422 invalid spec or schedule, 502 schedule not set (register it again) |
 | `GET /workflows` | 200 list of versions | |
 | `GET /workflows/{name}/versions/{version}` | 200 version with spec and digest | 404, 422 |
-| `POST /runs` `{workflow, version}` | 202 run record | 404 unknown version, 422 |
+| `POST /runs` `{workflow, version}`, optional `Idempotency-Key` header | 202 run record, 200 existing run for a repeated key | 404 unknown version, 409 key used with a different payload, 422 |
 | `GET /runs?workflow=&limit=` | 200 runs, newest first | 422 |
 | `GET /runs/{run_id}` | 200 run record | 404 |
+| `POST /runs/{run_id}/steps/{step_id}/approval` `{decision: approve\|reject}` | 200 run record | 403 not an approver, 404, 409 not awaiting approval, 502 send it again |
 
 **Deployed:**
 - `POST /runs` returns `pending`; poll `GET /runs/{run_id}`.
@@ -173,20 +180,23 @@ with admin rights. Everything deploys to `ap-southeast-2`.
    python scripts/build_lambda.py                 # writes build/lambda.zip
    cd infra/terraform/app
    cp backend.hcl.example backend.hcl             # bucket = the state_bucket output
-   cp terraform.tfvars.example terraform.tfvars   # alert_email
+   cp terraform.tfvars.example terraform.tfvars   # alert_email, approver_arns
    terraform init -backend-config=backend.hcl && terraform apply
    ```
-   Confirm the SNS subscription email for the run-failure alarm.
+   Confirm the SNS subscription email for the run-failure alarm. Without `approver_arns`, nobody
+   can approve a side-effecting step.
 3. **Smoke test.** This creates real, billed runs.
    ```bash
    API_URL=$(terraform -chdir=infra/terraform/app output -raw api_endpoint)
    python scripts/smoke_test.py --api-url "$API_URL" --runs 3
    ```
-   The script exits 1 unless every run succeeded.
+   The script exits 1 unless every run succeeded. `scripts/reliability_check.py` goes further: it
+   checks idempotency, failures, approvals, an aborted execution, a schedule and 50 runs. Some of its
+   runs fail on purpose, so expect the alarm email.
 4. **CI deploys (optional).**
    1. In GitHub, create the environment `dev` and give it required reviewers.
    2. Set the repository variables `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET`.
-   3. Set the `dev` environment variable `ALERT_EMAIL`.
+   3. Set the `dev` environment variables `ALERT_EMAIL` and `APPROVER_ARNS` (a JSON list).
    4. Run the **deploy** workflow manually, choosing `plan` or `apply`.
 
 Every resource is tagged `Project=flowforge`. To see per-project cost, activate the `Project` tag
@@ -194,10 +204,11 @@ under Billing > Cost allocation tags. This is a one-time manual step.
 
 ## Teardown
 
-Remove the app stack first, then bootstrap. Run both yourself.
+Remove the app stack first, then bootstrap. Run both yourself. Destroying the app stack also deletes
+every workflow schedule, because the API creates them inside a Terraform-managed schedule group.
 
 ```bash
-cd infra/terraform/app && terraform destroy         # tables, bucket (+ artefacts), Lambdas, API, alarm
+cd infra/terraform/app && terraform destroy         # tables, bucket (+ artefacts), Lambdas, API, schedules, alarm
 cd ../bootstrap && terraform destroy                # deploy role, boundary, budget, state bucket
 ```
 
@@ -216,8 +227,8 @@ services/worker/            flowforge_worker: tasks, step runner, worker Lambda,
 services/control-api/       flowforge_api: FastAPI control API, executors, Lambda entry point
 workflows/                  example workflow specs (validated by the test suite)
 infra/terraform/bootstrap/  state bucket, CI deploy role (OIDC), permission boundary, budget alert
-infra/terraform/app/        tables, bucket, Lambdas, state machine, HTTP API, alarm
-scripts/                    build_lambda.py (deployment zip), smoke_test.py (deployed check)
+infra/terraform/app/        tables, bucket, Lambdas, state machine, HTTP API, schedules, event rule, alarm
+scripts/                    build_lambda.py (deployment zip), smoke_test.py and reliability_check.py (deployed checks)
 .github/workflows/          ci.yml (lint, types, tests, terraform, gitleaks), deploy.yml (manual, OIDC)
 tests/{unit,integration,security}/
 docs/                       architecture, threat model, runbook, benchmark

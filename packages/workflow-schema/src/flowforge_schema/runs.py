@@ -24,6 +24,7 @@ TERMINAL_RUN_STATUSES: Final = frozenset(
 
 class StepStatus(StrEnum):
     PENDING = "pending"
+    AWAITING_APPROVAL = "awaiting_approval"
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -37,10 +38,21 @@ class RunError(BaseModel):
     step_id: str | None = None
 
 
+class Approval(BaseModel):
+    """Human decision on a side-effecting step. ``decision`` is None while it is awaited."""
+
+    requested_at: datetime
+    decision: Literal["approve", "reject"] | None = None
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+
+
 class StepResult(BaseModel):
     step_id: str
     task: TaskName
     status: StepStatus
+    attempts: int = 0  # deployed runs: which delivery attempt holds or finished the step
+    approval: Approval | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
     output: dict[str, Any] | None = None  # inline (local runner)
@@ -55,8 +67,9 @@ class RunRecord(BaseModel):
     spec_digest: str
     trigger_type: Literal["manual", "schedule"]
     status: RunStatus
+    submitted_by: str | None = None  # caller identity; None for local and scheduled runs
     submitted_at: datetime
-    deadline_at: datetime | None = None  # submitted_at + policy.max_runtime_seconds
+    deadline_at: datetime | None = None  # submission + max_runtime_seconds + approval wait
     started_at: datetime | None = None
     finished_at: datetime | None = None
     model_calls: int = 0

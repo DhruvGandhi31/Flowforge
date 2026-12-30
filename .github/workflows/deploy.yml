@@ -3,7 +3,8 @@
 # plan/apply waits for your approval. The deploy role trusts only this repo + environment.
 #
 # Repository variables needed: AWS_REGION, AWS_DEPLOY_ROLE_ARN, TF_STATE_BUCKET (bootstrap
-# outputs) and ALERT_EMAIL (environment variable on `dev`).
+# outputs), ALERT_EMAIL and APPROVER_ARNS (environment variables on `dev`; APPROVER_ARNS is a JSON
+# list of IAM ARNs, and nobody can approve steps if it is missing).
 name: deploy
 
 on:
@@ -31,6 +32,7 @@ jobs:
       TF_IN_AUTOMATION: "1"
       TF_VAR_region: ${{ vars.AWS_REGION }}
       TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+      TF_VAR_approver_arns: ${{ vars.APPROVER_ARNS || '[]' }}
     defaults:
       run:
         working-directory: infra/terraform/app

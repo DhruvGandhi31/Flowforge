@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from flowforge_schema import MAX_SPEC_BYTES, RegisteredWorkflow, SpecIssue, WorkflowName
 
 __all__ = [
+    "ApprovalRequest",
     "ErrorResponse",
     "RegisterWorkflowRequest",
     "RegisteredWorkflow",
@@ -29,6 +30,10 @@ class RegisterWorkflowRequest(_Request):
 class SubmitRunRequest(_Request):
     workflow: WorkflowName
     version: int = Field(ge=1, strict=True)
+
+
+class ApprovalRequest(_Request):
+    decision: Literal["approve", "reject"]
 
 
 class WorkflowSummary(BaseModel):

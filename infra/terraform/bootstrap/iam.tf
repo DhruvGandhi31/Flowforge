@@ -12,6 +12,7 @@ locals {
   project_functions = "${local.arn_prefix}:lambda:${local.r}:${local.a}:function:${var.project}-*"
   project_machines  = "${local.arn_prefix}:states:${local.r}:${local.a}:stateMachine:${var.project}-*"
   project_execs     = "${local.arn_prefix}:states:${local.r}:${local.a}:execution:${var.project}-*:*"
+  project_schedules = "${local.arn_prefix}:scheduler:${local.r}:${local.a}:schedule/${var.project}-*/*"
   log_group_prefix  = "${local.arn_prefix}:logs:${local.r}:${local.a}:log-group:"
   log_delivery_actions = [
     "logs:CreateLogDelivery",
@@ -54,9 +55,32 @@ data "aws_iam_policy_document" "runtime_boundary" {
   }
 
   statement {
-    sid       = "ProjectStateMachines"
-    actions   = ["states:StartExecution", "states:DescribeExecution", "states:StopExecution"]
+    sid = "ProjectStateMachines"
+    actions = [
+      "states:StartExecution",
+      "states:DescribeExecution",
+      "states:StopExecution",
+      "states:SendTaskSuccess",
+      "states:SendTaskFailure",
+    ]
     resources = [local.project_machines, local.project_execs]
+  }
+
+  statement {
+    sid       = "ProjectSchedules"
+    actions   = ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule"]
+    resources = [local.project_schedules]
+  }
+
+  statement {
+    sid       = "PassOnlyTheSchedulerRole" # the single IAM action any runtime role can hold
+    actions   = ["iam:PassRole"]
+    resources = ["${local.arn_prefix}:iam::${local.a}:role/${local.runtime_role_prefix}scheduler"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["scheduler.amazonaws.com"]
+    }
   }
 
   statement {
@@ -151,6 +175,39 @@ data "aws_iam_policy_document" "deploy" {
     sid       = "ProjectStateMachines"
     actions   = ["states:*"]
     resources = [local.project_machines, local.project_execs]
+  }
+
+  statement {
+    sid = "ScheduleGroup"
+    actions = [
+      "scheduler:CreateScheduleGroup",
+      "scheduler:DeleteScheduleGroup",
+      "scheduler:GetScheduleGroup",
+      "scheduler:ListTagsForResource",
+      "scheduler:TagResource",
+      "scheduler:UntagResource",
+      "scheduler:DeleteSchedule", # deleting a group deletes its schedules
+    ]
+    resources = [
+      "${local.arn_prefix}:scheduler:${local.r}:${local.a}:schedule-group/${var.project}-*",
+      local.project_schedules,
+    ]
+  }
+
+  statement {
+    sid = "ExecutionEventRule"
+    actions = [
+      "events:PutRule",
+      "events:DeleteRule",
+      "events:DescribeRule",
+      "events:PutTargets",
+      "events:RemoveTargets",
+      "events:ListTargetsByRule",
+      "events:ListTagsForResource",
+      "events:TagResource",
+      "events:UntagResource",
+    ]
+    resources = ["${local.arn_prefix}:events:${local.r}:${local.a}:rule/${var.project}-*"]
   }
 
   statement {

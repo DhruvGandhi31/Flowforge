@@ -1,4 +1,4 @@
-"""Built-in task implementations: fixture reader, event summariser, data-quality report.
+"""Built-in tasks: fixture reader, event summariser, data-quality report, report publisher.
 
 Each task is a plain function ``(TaskContext) -> dict``. Upstream outputs and model text are
 untrusted data: records are validated before use and model output is only ever stored as a
@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from flowforge_schema import (
     DataQualityParams,
+    PublishReportParams,
     ReadFixtureParams,
     Step,
     SummariseEventsParams,
@@ -38,6 +39,19 @@ class TaskError(Exception):
     """An expected task failure; its message is safe to show in run history."""
 
 
+class TransientTaskError(TaskError):
+    """A failure worth retrying (for example an AWS call that failed). Tasks that raise it must
+    be safe to run again."""
+
+
+Publisher = Callable[[str, str, dict[str, Any]], str]  # (run_id, step_id, document) -> location
+
+
+def offline_publisher(run_id: str, step_id: str, document: dict[str, Any]) -> str:
+    """Local stand-in: nothing leaves the process."""
+    return f"offline://published/{run_id}/{step_id}.json"
+
+
 @dataclass(frozen=True)
 class TaskContext:
     run_id: str
@@ -45,6 +59,7 @@ class TaskContext:
     params: TaskParams
     inputs: Mapping[str, Mapping[str, Any]]  # outputs of the steps in step.depends_on
     budget: Budget
+    publish: Publisher = offline_publisher
 
 
 TaskFn = Callable[[TaskContext], dict[str, Any]]
@@ -167,9 +182,21 @@ def data_quality_report(ctx: TaskContext) -> dict[str, Any]:
     }
 
 
+# --- publish_report ----------------------------------------------------------------------------
+
+
+def publish_report(ctx: TaskContext) -> dict[str, Any]:
+    """The one side-effecting task. The runner refuses it unless the step was approved. The
+    location depends only on run and step id, so a retry overwrites instead of publishing twice."""
+    _params(ctx, PublishReportParams)
+    report = {step_id: dict(ctx.inputs[step_id]) for step_id in ctx.step.depends_on}
+    return {"published_to": ctx.publish(ctx.run_id, ctx.step.id, report)}
+
+
 _BUILTINS: dict[TaskName, TaskFn] = {
     "read_fixture": read_fixture,
     "summarise_events": summarise_events,
     "data_quality_report": data_quality_report,
+    "publish_report": publish_report,
 }
 BUILTIN_TASKS: Final[Mapping[TaskName, TaskFn]] = MappingProxyType(_BUILTINS)

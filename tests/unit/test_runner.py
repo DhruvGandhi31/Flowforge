@@ -215,3 +215,13 @@ def test_finalize_record_derives_terminal_state(
     assert [s.status for s in final.steps] == step_statuses
     assert (final.error.type if final.error else None) == error_type
     assert final.finished_at is not None
+
+
+def test_side_effecting_step_needs_explicit_approval_locally(workflows_dir, capsys):
+    path = str(workflows_dir / "approved-quality-report.yaml")
+    assert run_cli([path]) == 1
+    refused = json.loads(capsys.readouterr().out)
+    assert refused["error"]["type"] == "ApprovalRequiredError"
+    assert run_cli([path, "--approve"]) == 0
+    record = json.loads(capsys.readouterr().out)
+    assert record["steps"][-1]["output"]["published_to"].startswith("offline://")

@@ -1,4 +1,4 @@
-# Both functions ship the same package (scripts/build_lambda.py) with different handlers.
+# All functions (see also schedules.tf) ship the same package (scripts/build_lambda.py) with different handlers.
 
 resource "aws_cloudwatch_log_group" "api" {
   name              = "/aws/lambda/${local.api_function_name}"
@@ -23,7 +23,13 @@ resource "aws_lambda_function" "api" {
   timeout          = 29 # HTTP API integrations time out at 30 s
 
   environment {
-    variables = merge(local.lambda_env, { FLOWFORGE_STATE_MACHINE_ARN = local.state_machine_arn })
+    variables = merge(local.lambda_env, {
+      FLOWFORGE_STATE_MACHINE_ARN   = local.state_machine_arn
+      FLOWFORGE_APPROVER_ARNS       = join(" ", var.approver_arns)
+      FLOWFORGE_SCHEDULE_GROUP      = aws_scheduler_schedule_group.workflows.name
+      FLOWFORGE_SCHEDULE_TARGET_ARN = aws_lambda_function.schedule_trigger.arn
+      FLOWFORGE_SCHEDULE_ROLE_ARN   = aws_iam_role.scheduler.arn
+    })
   }
 
   logging_config {
@@ -38,7 +44,7 @@ resource "aws_lambda_function" "api" {
 
 resource "aws_lambda_function" "worker" {
   function_name    = local.worker_function_name
-  description      = "FlowForge worker: runs one workflow step, or finalizes a run."
+  description      = "FlowForge worker: runs one workflow step, records an approval request, or finalizes a run."
   role             = aws_iam_role.worker.arn
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)

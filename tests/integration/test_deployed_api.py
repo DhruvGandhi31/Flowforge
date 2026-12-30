@@ -54,7 +54,10 @@ def test_submit_stores_pending_run_and_starts_named_execution(
     )
     assert json.loads(execution["input"]) == {
         "run_id": run["run_id"],
-        "step_ids": ["collect", "summarise"],
+        "steps": [
+            {"step_id": "collect", "needs_approval": False},
+            {"step_id": "summarise", "needs_approval": False},
+        ],
     }
 
 

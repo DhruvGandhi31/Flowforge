@@ -222,3 +222,14 @@ def test_validate_cli_exit_codes(workflows_dir, tmp_path, capsys):
     bad.write_text("name: x\n", encoding="utf-8")
     assert validate_cli([*good, str(bad)]) == 1
     assert "INVALID" in capsys.readouterr().err
+
+
+def test_only_one_side_effecting_step_is_allowed(workflows_dir):
+    text = (workflows_dir / "approved-quality-report.yaml").read_text(encoding="utf-8")
+    assert parse_spec(text).steps[-1].task == "publish_report"
+    second = "  - {id: again, task: publish_report, depends_on: [quality]}\n"
+    with pytest.raises(SpecValidationError) as exc:
+        parse_spec(text + second)
+    assert [(i.loc, i.msg) for i in exc.value.issues] == [
+        ("steps.3.task", "only one side-effecting step is allowed")
+    ]

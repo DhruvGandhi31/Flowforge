@@ -1,0 +1,20 @@
+# Publishes a data-quality report. publish_report acts outside the run, so an approver must
+# approve that step before it runs (POST /runs/{run_id}/steps/publish/approval).
+name: approved-quality-report
+version: 1
+trigger: manual
+policy:
+  allowed_tasks: [read_fixture, data_quality_report, publish_report]
+  max_model_calls: 0
+  max_runtime_seconds: 120
+steps:
+  - id: collect
+    task: read_fixture
+  - id: quality
+    task: data_quality_report
+    depends_on: [collect]
+    params:
+      required_fields: [id, timestamp, severity, event_type]
+  - id: publish
+    task: publish_report
+    depends_on: [quality]

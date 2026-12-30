@@ -122,6 +122,7 @@ def semantic_problems(spec: WorkflowSpec) -> list[Problem]:
     problems: list[Problem] = []
     problems += _step_id_problems(spec.steps)
     problems += _dependency_problems(spec.steps)
+    problems += _approval_problems(spec.steps)
     for index, step in enumerate(spec.steps):
         problems += _task_problems(spec.policy, index, step)
     if not problems and topological_order(spec.steps) is None:
@@ -152,6 +153,12 @@ def _dependency_problems(steps: Sequence[Step]) -> list[Problem]:
             elif dep not in known:
                 problems.append((loc, f"unknown step '{dep}'"))
     return problems
+
+
+def _approval_problems(steps: Sequence[Step]) -> list[Problem]:
+    """One approval gate per run, so one approval can never cover a second side effect."""
+    gated = [i for i, step in enumerate(steps) if TASK_CATALOGUE[step.task].side_effect]
+    return [(f"steps.{i}.task", "only one side-effecting step is allowed") for i in gated[1:]]
 
 
 def _task_problems(policy: Policy, index: int, step: Step) -> list[Problem]:

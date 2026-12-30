@@ -36,13 +36,19 @@ class SignedClient:
         self._base = base_url.rstrip("/")
         self._region = region
 
-    def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:  # noqa: ANN401
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,  # noqa: ANN401
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, Any]:
         data = json.dumps(body).encode() if body is not None else None
         request = AWSRequest(
             method=method,
             url=self._base + path,
             data=data,
-            headers={"content-type": "application/json"},
+            headers={"content-type": "application/json", **(headers or {})},
         )
         SigV4Auth(self._credentials, "execute-api", self._region).add_auth(request)
         prepared = urllib.request.Request(  # noqa: S310 - https URL from terraform output

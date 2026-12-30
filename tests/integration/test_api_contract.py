@@ -16,6 +16,7 @@ EXPECTED_ROUTES = {
     ("POST", "/runs"),
     ("GET", "/runs"),
     ("GET", "/runs/{run_id}"),
+    ("POST", "/runs/{run_id}/steps/{step_id}/approval"),
 }
 WORKFLOW_KEYS = {"name", "version", "digest", "trigger_type", "registered_at", "spec", "spec_yaml"}
 

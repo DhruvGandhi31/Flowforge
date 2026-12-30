@@ -9,9 +9,10 @@ locals {
   boundary_arn = "${local.arn_prefix}:iam::${local.account_id}:policy/${var.project}-runtime-boundary"
   role_prefix  = "${var.project}-runtime-"
 
-  api_function_name    = "${var.project}-control-api"
-  worker_function_name = "${var.project}-worker"
-  state_machine_name   = "${var.project}-run-executor"
+  api_function_name     = "${var.project}-control-api"
+  worker_function_name  = "${var.project}-worker"
+  trigger_function_name = "${var.project}-schedule-trigger"
+  state_machine_name    = "${var.project}-run-executor"
   # Built from names (not resource references) so the API role does not depend on the machine.
   state_machine_arn = "${local.arn_prefix}:states:${var.region}:${local.account_id}:stateMachine:${local.state_machine_name}"
 

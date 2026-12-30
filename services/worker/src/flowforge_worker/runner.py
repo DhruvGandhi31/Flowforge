@@ -34,7 +34,14 @@ from flowforge_worker.model import (
     ModelClient,
     offline_model,
 )
-from flowforge_worker.tasks import BUILTIN_TASKS, TaskContext, TaskError, TaskFn
+from flowforge_worker.tasks import (
+    BUILTIN_TASKS,
+    Publisher,
+    TaskContext,
+    TaskError,
+    TaskFn,
+    offline_publisher,
+)
 
 logger = logging.getLogger("flowforge.runner")
 
@@ -47,6 +54,10 @@ class PolicyViolationError(Exception):
 
 
 class StepTimeoutError(Exception):
+    pass
+
+
+class ApprovalRequiredError(Exception):
     pass
 
 
@@ -63,6 +74,7 @@ def new_pending_run(
     run_id: str,
     trigger_type: Literal["manual", "schedule"],
     now: datetime | None = None,
+    submitted_by: str | None = None,
 ) -> RunRecord:
     """The record written at submission, before any step runs."""
     now = now or _now()
@@ -73,6 +85,7 @@ def new_pending_run(
         spec_digest=spec.digest(),
         trigger_type=trigger_type,
         status=RunStatus.PENDING,
+        submitted_by=submitted_by,
         submitted_at=now,
         deadline_at=now + timedelta(seconds=spec.policy.max_runtime_seconds),
         steps=[
@@ -87,7 +100,8 @@ def finalize_record(run: RunRecord, failure: str | None, now: datetime | None = 
 
     ``failure`` is the error name reported by the orchestrator (e.g. a Step Functions error) when
     the run ended abnormally. A step still ``running`` never reported back (worker crash or
-    Lambda timeout) and is marked failed with that name; ``pending`` steps are skipped.
+    Lambda timeout) and is marked failed with that name, as is a step still awaiting approval;
+    ``pending`` steps are skipped.
     """
     steps = [_closed_step(s, failure) for s in run.steps]
     first_bad = next((s for s in steps if s.status != StepStatus.SUCCEEDED), None)
@@ -109,10 +123,11 @@ def finalize_record(run: RunRecord, failure: str | None, now: datetime | None = 
 def _closed_step(step: StepResult, failure: str | None) -> StepResult:
     if step.status == StepStatus.PENDING:
         return step.model_copy(update={"status": StepStatus.SKIPPED})
-    if step.status == StepStatus.RUNNING:
+    if step.status in (StepStatus.RUNNING, StepStatus.AWAITING_APPROVAL):
+        waiting = step.status == StepStatus.AWAITING_APPROVAL
         error = RunError(
             type=failure or "StepIncomplete",
-            message="step did not report a result",
+            message="step was not approved" if waiting else "step did not report a result",
             step_id=step.step_id,
         )
         return step.model_copy(update={"status": StepStatus.FAILED, "error": error})
@@ -126,6 +141,7 @@ def run_workflow(
     trigger_type: Literal["manual", "schedule"] = "manual",
     tasks: Mapping[TaskName, TaskFn] = BUILTIN_TASKS,
     model: ModelClient = offline_model,
+    approve_side_effects: bool = False,
 ) -> RunRecord:
     run_id = run_id or new_run_id()
     log = {"run_id": run_id, "workflow": spec.name, "workflow_version": spec.version}
@@ -142,7 +158,9 @@ def run_workflow(
             results.append(StepResult(step_id=step.id, task=step.task, status=StepStatus.SKIPPED))
             continue
         remaining = deadline - time.monotonic()
-        result = execute_step(spec, step, run_id, outputs, budget, tasks, remaining)
+        result = execute_step(
+            spec, step, run_id, outputs, budget, tasks, remaining, approved=approve_side_effects
+        )
         logger.info("step finished", extra={**log, "step_id": step.id, "status": result.status})
         results.append(result)
         if result.status == StepStatus.SUCCEEDED and result.output is not None:
@@ -183,15 +201,25 @@ def execute_step(
     budget: Budget,
     tasks: Mapping[TaskName, TaskFn],
     remaining_seconds: float,
+    *,
+    approved: bool = False,
+    publish: Publisher = offline_publisher,
 ) -> StepResult:
     """Run one step. ``outputs`` holds at least the outputs of ``step.depends_on``. Never raises."""
     started = _now()
     status = StepStatus.FAILED
     try:
-        output = _execute(spec, step, run_id, outputs, budget, tasks, remaining_seconds)
+        if TASK_CATALOGUE[step.task].side_effect and not approved:
+            raise ApprovalRequiredError(f"task '{step.task}' has a side effect and needs approval")
+        output = _execute(spec, step, run_id, outputs, budget, tasks, remaining_seconds, publish)
     except StepTimeoutError as exc:
         status, error = StepStatus.TIMED_OUT, RunError(type="StepTimeoutError", message=str(exc))
-    except (TaskError, ModelBudgetExceededError, PolicyViolationError) as exc:
+    except (
+        TaskError,
+        ModelBudgetExceededError,
+        PolicyViolationError,
+        ApprovalRequiredError,
+    ) as exc:
         error = RunError(type=type(exc).__name__, message=str(exc))
     except Exception as exc:
         # Unexpected errors may carry input data in their message: record only the type.
@@ -227,6 +255,7 @@ def _execute(
     budget: Budget,
     tasks: Mapping[TaskName, TaskFn],
     remaining_seconds: float,
+    publish: Publisher,
 ) -> dict[str, Any]:
     # Defence in depth: the validator already enforced this, but the runner does not trust it.
     if step.task not in spec.policy.allowed_tasks:
@@ -242,6 +271,7 @@ def _execute(
         params=TASK_CATALOGUE[step.task].params_model.model_validate(step.params),
         inputs={dep: outputs[dep] for dep in step.depends_on},
         budget=budget,
+        publish=publish,
     )
     output = _call_with_timeout(fn, ctx, remaining_seconds, spec.policy.max_runtime_seconds)
     return _checked_output(output)

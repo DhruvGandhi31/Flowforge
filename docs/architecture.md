@@ -12,7 +12,7 @@ Plus structured logs carrying workflow ID and run ID, a CloudWatch alarm on fail
 AWS Budget alert, Terraform for all infrastructure, GitHub Actions with OIDC, and separate deploy and
 runtime IAM roles.
 
-## What exists after Milestone 2
+## What exists after Milestone 3
 
 ```
 client --SigV4--> API Gateway HTTP API --> control API Lambda (FastAPI + Mangum)
@@ -20,10 +20,14 @@ client --SigV4--> API Gateway HTTP API --> control API Lambda (FastAPI + Mangum)
                                               | 2. StartExecution(name = run_id)
                                               v
             DynamoDB (workflows, runs) <-- Step Functions "flowforge-run-executor"
-                     ^                        | Map over step ids, MaxConcurrency 1
+                     ^                        | Map over steps, MaxConcurrency 1, retries;
+                     |                        | waits for an approval callback if needed
                      |                        v
                      +---------------- worker Lambda --> S3 runs/{run_id}/steps/{step_id}.json
                                               | (Catch or done) --> worker "finalize"
+
+EventBridge Scheduler --> schedule-trigger Lambda --> same submission code as POST /runs
+EventBridge rule (execution failed, timed out, aborted) --> worker "finalize"
 ```
 
 | Component | Code | Local | Deployed |
@@ -37,8 +41,8 @@ client --SigV4--> API Gateway HTTP API --> control API Lambda (FastAPI + Mangum)
 | Step outputs | inline `output` | inline | S3 object, `artefact_key` in the record |
 
 Package dependencies: `control-api -> worker -> workflow-schema`. The worker owns the DynamoDB and S3
-code because both Lambdas need it; the API adds the `Store` protocol, the in-memory store and the
-executors (`LocalExecutor`, `StepFunctionsExecutor`). Both functions ship from one zip built by
+code because every Lambda needs it; the API adds the `Store` protocol, the in-memory store and the
+executors (`LocalExecutor`, `StepFunctionsExecutor`). All three functions ship from one zip built by
 `scripts/build_lambda.py` (python3.12, arm64; boto3 comes from the runtime).
 
 ## Deployed run lifecycle
@@ -48,7 +52,7 @@ executors (`LocalExecutor`, `StepFunctionsExecutor`). Both functions ship from o
    `StartExecution` with `name = run_id`; execution names are unique, so a run cannot start twice.
    If the start fails, the API closes the run as `failed` (`StartExecutionFailed`) instead of
    leaving it pending.
-2. **State machine.** It iterates the step ids one at a time (`Map`, `MaxConcurrency: 1`). For each
+2. **State machine.** It iterates the steps one at a time (`Map`, `MaxConcurrency: 1`). For each
    step the worker:
    - loads the run and the registered spec, refusing to run if the spec digest differs from the
      run's `spec_digest`;
@@ -66,7 +70,29 @@ executors (`LocalExecutor`, `StepFunctionsExecutor`). Both functions ship from o
 
 **Duplicates.** Delivery is at-least-once. A duplicate delivery of a finished step returns the
 stored result without re-running it, and a duplicate of a running step is refused. Nothing here
-claims exactly-once. Retries with backoff are Milestone 3.
+claims exactly-once.
+
+## Reliability (Milestone 3)
+
+- **Idempotent submission.** With an `Idempotency-Key` header, the run id is a UUIDv5 of the trigger
+  type, the caller and the key. The insert-only `create_run` is therefore the deduplication, with no
+  extra table. A repeat returns the stored run (200), or 409 if the payload differs. If the first
+  request died before starting the execution, the repeat starts it.
+- **Retries.** Step Functions retries transient Lambda errors and `TransientTaskError` (failed S3 calls)
+  up to 3 times: 2 s base, doubling, full jitter. Permanent errors such as `TaskError` fail at once.
+  Each try has an attempt number. A higher attempt may take over a `running` step, and `finish_step`
+  only accepts the attempt that holds the step. The local runner does not retry.
+- **Approval gate.** `side_effect` in the task catalogue marks a step as gated; a spec cannot opt out.
+  1. The state machine calls the worker with a callback token (`waitForTaskToken`, up to 24 h). The step
+     becomes `awaiting_approval`. The token is stored outside the run record, so the API never returns it.
+  2. An allowlisted identity posts a decision. The API records it once, conditionally, then sends the
+     callback. If the callback fails, repeating the same decision resends it.
+  3. The worker runs the step only if the run record holds an approval. The run's deadline is
+     extended by the time spent waiting.
+- **Schedules.** Registering a version syncs one EventBridge schedule per workflow name to the latest
+  version. The schedule calls a trigger Lambda, whose idempotency key is the scheduled time.
+- **Reconciliation.** Aborted and timed-out executions never reach `Finalize`, so an EventBridge rule
+  invokes the same finalize action. It is a no-op for a run that is already terminal.
 
 ## AWS layout, IAM and observability
 
@@ -81,8 +107,9 @@ claims exactly-once. Retries with backoff are Milestone 3.
     it cannot remove or change a boundary.
   - It has control-plane-only access to the tables and the artefact bucket: it cannot read runs
     or artefacts.
-  - The runtime roles are one per component (`control-api`, `worker`, `step-functions`), each least
-    privilege and none with IAM rights.
+  - The runtime roles are one per component (`control-api`, `worker`, `step-functions`,
+    `schedule-trigger`, `scheduler`), each least privilege. None can create or change IAM resources. The
+    API's only IAM action is passing the pre-created `scheduler` role to EventBridge Scheduler.
 - **Logs.**
   - Lambda JSON log format: the `extra=` fields `run_id`, `workflow`, `workflow_version`,
     `step_id`, `status` and `error` become JSON keys.
@@ -99,7 +126,7 @@ claims exactly-once. Retries with backoff are Milestone 3.
 ## Key design choices
 
 - **The task catalogue is the allowlist.** `flowforge_schema.tasks.TASK_CATALOGUE` lists every
-  approved task type with its params model and two flags: `uses_model` and `consumes_input`. A spec
+  approved task type with its params model and three flags: `uses_model`, `consumes_input` and `side_effect`. A spec
   can only name catalogue tasks, and each step's params must validate against that task's model.
 - **Validation is total, and errors are collected.** A `WorkflowSpec` object only exists if every
   rule passed. Cross-field rules run as one model validator that reports all problems at once, each
@@ -130,6 +157,7 @@ Semantic rules:
 - Every step's task is in `policy.allowed_tasks`.
 - A model-calling task requires `max_model_calls >= 1`.
 - An input-consuming task requires at least one `depends_on`.
+- At most one step may use a side-effecting task.
 - `params` validate against the task's params model. Fixture names are bare identifiers, so
   there is no path traversal.
 
@@ -138,6 +166,7 @@ mapping root.
 
 ## Run states
 
-`pending -> running -> succeeded | failed | timed_out` (step states add `skipped`). Locally, a run
+`pending -> running -> succeeded | failed | timed_out` (step states add `skipped` and
+`awaiting_approval`). Locally, a run
 reaches a terminal state inside the request. Deployed, the API returns `pending`, the first step
 claim moves the run to `running`, and `Finalize` writes the terminal state.
