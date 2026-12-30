@@ -50,21 +50,11 @@ around it.
 
 ## How a run works
 
-```
-caller --signed request--> API Gateway --> control API (Lambda, FastAPI)
-                                              | stores the run as "pending" (DynamoDB)
-                                              | starts an execution named after the run id
-                                              v
-                                       Step Functions: one step at a time, retries with
-                                       backoff, waits for approval before a side effect
-                                              |
-                                              v
-                                       worker Lambda: checks policy, runs the task,
-                                       writes the step output to S3
-                                              |
-                                              v
-                                       finalize: writes the final run status to DynamoDB
-```
+![A caller or a schedule starts a run. Step Functions takes its steps in order. A step with a side effect waits at the approval gate until an allowlisted approver decides. The worker runs each step, records the result in DynamoDB and saves the output to S3.](docs/diagrams/run-path.png)
+
+- **Start:** the API or the schedule's Lambda stores the run as `pending`, then starts an execution
+  named after the run id. Both use the same submission code.
+- **Finish:** after the last step, or the first failure, the worker writes the final run status.
 
 Callers poll `GET /runs/{run_id}` until the run reaches `succeeded`, `failed` or `timed_out`.
 [docs/architecture.md](docs/architecture.md) covers the run lifecycle, the table layout, IAM and
@@ -238,7 +228,7 @@ infra/terraform/app/        tables, bucket, Lambdas, state machine, HTTP API, sc
 scripts/                    build_lambda.py (deployment zip), smoke_test.py and reliability_check.py (deployed checks)
 .github/workflows/          ci.yml (lint, types, tests, terraform, gitleaks), deploy.yml (manual, OIDC)
 tests/{unit,integration,security}/
-docs/                       architecture, threat model, runbook, benchmark
+docs/                       architecture, threat model, runbook, benchmark, diagrams (HTML source + PNG)
 ```
 
 ## What JobPermit is not
