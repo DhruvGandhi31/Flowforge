@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "flowforge-worker"
 version = "0.1.0"
-description = "FlowForge built-in tasks, local runner, worker Lambda and DynamoDB/S3 persistence."
+description = "JobPermit built-in tasks, local runner, worker Lambda and DynamoDB/S3 persistence."
 requires-python = ">=3.12"
 dependencies = [
     "flowforge-workflow-schema",

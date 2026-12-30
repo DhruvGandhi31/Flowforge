@@ -1,4 +1,4 @@
-"""FlowForge workflow spec schema, validator and run record models."""
+"""JobPermit workflow spec schema, validator and run record models."""
 
 from flowforge_schema.loader import MAX_SPEC_BYTES, SpecIssue, SpecValidationError, parse_spec
 from flowforge_schema.registry import RegisteredWorkflow

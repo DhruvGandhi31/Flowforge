@@ -89,7 +89,7 @@ resource "aws_cloudwatch_log_group" "schedule_trigger" {
 
 resource "aws_lambda_function" "schedule_trigger" {
   function_name    = local.trigger_function_name
-  description      = "FlowForge schedule trigger: submits one run per scheduled time."
+  description      = "JobPermit schedule trigger: submits one run per scheduled time."
   role             = aws_iam_role.schedule_trigger.arn
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)

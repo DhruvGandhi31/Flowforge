@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "flowforge-workflow-schema"
 version = "0.1.0"
-description = "FlowForge workflow spec schema, validator and run record models."
+description = "JobPermit workflow spec schema, validator and run record models."
 requires-python = ">=3.12"
 dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0,<7"]
 

@@ -1,5 +1,5 @@
 {
-  "Comment": "FlowForge run executor. One state machine serves every workflow: the execution input carries the run id and its steps in dependency order. Steps run one at a time and the first failure stops the run; Finalize then writes the terminal run record. Transient errors are retried with backoff. A side-effecting step waits for an approver's callback (up to 24 h) before it runs.",
+  "Comment": "JobPermit run executor. One state machine serves every workflow: the execution input carries the run id and its steps in dependency order. Steps run one at a time and the first failure stops the run; Finalize then writes the terminal run record. Transient errors are retried with backoff. A side-effecting step waits for an approver's callback (up to 24 h) before it runs.",
   "TimeoutSeconds": 91800,
   "StartAt": "Init",
   "States": {

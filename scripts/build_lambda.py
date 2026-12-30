@@ -3,7 +3,7 @@
     python scripts/build_lambda.py
 
 Installs requirements-lambda.txt for the Lambda platform (python3.12, manylinux arm64, binary
-wheels only) plus the three FlowForge packages, then writes a deterministic zip (sorted entries,
+wheels only) plus the three JobPermit packages, then writes a deterministic zip (sorted entries,
 fixed timestamps) so an unchanged build keeps the same hash and Terraform does not redeploy.
 Staging happens in a new temporary directory; nothing is deleted.
 """

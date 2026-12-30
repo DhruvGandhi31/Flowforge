@@ -336,7 +336,7 @@ data "aws_iam_policy_document" "deploy" {
 
 resource "aws_iam_role" "deploy" {
   name                 = "${var.project}-ci-deploy"
-  description          = "Assumed by GitHub Actions (OIDC) to deploy the FlowForge app stack."
+  description          = "Assumed by GitHub Actions (OIDC) to deploy the JobPermit app stack."
   assume_role_policy   = data.aws_iam_policy_document.deploy_trust.json
   max_session_duration = 3600
 }

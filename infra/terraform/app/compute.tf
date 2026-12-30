@@ -12,7 +12,7 @@ resource "aws_cloudwatch_log_group" "worker" {
 
 resource "aws_lambda_function" "api" {
   function_name    = local.api_function_name
-  description      = "FlowForge control API (FastAPI via Mangum)."
+  description      = "JobPermit control API (FastAPI via Mangum)."
   role             = aws_iam_role.api.arn
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)
@@ -44,7 +44,7 @@ resource "aws_lambda_function" "api" {
 
 resource "aws_lambda_function" "worker" {
   function_name    = local.worker_function_name
-  description      = "FlowForge worker: runs one workflow step, records an approval request, or finalizes a run."
+  description      = "JobPermit worker: runs one workflow step, records an approval request, or finalizes a run."
   role             = aws_iam_role.worker.arn
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)
