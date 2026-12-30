@@ -1,6 +1,6 @@
 # Runbook
 
-Deploy and teardown steps are in the README. Retries, schedules and approvals arrive in M3.
+Deploy and teardown steps are in the README.
 
 ## Everyday commands
 
@@ -11,6 +11,24 @@ python -m pytest                                                    # full test 
 python scripts/build_lambda.py                                      # build/lambda.zip
 python scripts/smoke_test.py --api-url <api_endpoint> [--runs N]    # deployed check (billed)
 ```
+
+## Approving a step
+
+1. Find the run: a step with status `awaiting_approval` in `GET /runs`. Read the outputs of the steps
+   before it (their `artefact_key`) before deciding.
+2. `POST /runs/{run_id}/steps/{step_id}/approval` with `{"decision": "approve"}` or `"reject"`. Your IAM ARN
+   must be in `approver_arns`.
+3. A 502 means the decision is stored but the run was not told. Send the same decision again.
+
+An unanswered request fails the run after 24 hours. A rejected or expired run counts as failed, so
+it also triggers the alarm.
+
+## Schedules
+
+- **Stop one:** register a newer version of the workflow with `trigger: manual`.
+- **A scheduled run is missing:** check `/aws/lambda/flowforge-schedule-trigger`. No alarm covers a
+  schedule that never starts a run.
+- **502 on registration:** the version is stored but its schedule is not. Register the same content again.
 
 ## Reading a failed run
 
@@ -36,10 +54,11 @@ Deployed, to find out more about a run:
 2. If `error.type` is a task error (`TaskError`, `StepTimeoutError`, `ModelBudgetExceededError`),
    the workflow or its data is at fault. Fix it and register a **new version**.
 3. If it's `Lambda.*`, `States.*`, `StepIncomplete` or `StartExecutionFailed`, the platform is at
-   fault. Check the worker's logs for that `run_id` and its throttles and errors. There are no
-   automatic retries yet.
-4. If a run stays `running` past its `deadline_at`, the execution was aborted or hit the
-   state-machine timeout, so Finalize never ran. Close it by invoking the worker with
+   fault. Transient errors were already retried 3 times. Check the worker's logs for that `run_id` and
+   its throttles and errors.
+4. `ABORTED` or `TIMED_OUT` means the execution was stopped from outside and the run was closed by
+   reconciliation. If a run still stays `running` past its `deadline_at` with no step awaiting approval,
+   close it by invoking the worker with
    `{"action": "finalize", "run_id": "<run_id>", "failure": {"Error": "Manual"}}`.
 
 ## Failure outcomes
@@ -59,7 +78,15 @@ These apply to both the local runner and the deployed worker unless marked other
 | *Deployed:* the run's deadline already passed when the step starts | `timed_out` | `timed_out` | `StepTimeoutError` | limit that was exceeded | `test_past_deadline_times_out_without_running` |
 | *Deployed:* the step needs longer than the worker Lambda has left | `timed_out` | `timed_out` | `StepTimeoutError` | limit that was exceeded | `test_hung_task_is_cut_at_the_lambda_budget` |
 | *Deployed:* the registered spec no longer matches the run's digest | `failed` | `failed` | `SpecDigestMismatch` | registered spec does not match run | `test_registry_tampering_is_detected_by_digest` |
-| *Deployed:* the worker crashes or Lambda times out mid-step | `failed` | `failed` | the Step Functions error name, e.g. `Lambda.Unknown` | step did not report a result | `test_finalize_marks_a_step_that_never_reported_as_failed` |
+| *Deployed:* a transient error (throttling, failed S3 call, worker crash) that clears within 3 retries | `succeeded` | `succeeded` | none | `attempts` shows the tries | `test_transient_failure_is_retried_and_the_run_succeeds` |
+| *Deployed:* the worker crashes or Lambda times out on every try | `failed` | `failed` | the Step Functions error name, e.g. `Lambda.Unknown` | step did not report a result | `test_worker_that_always_crashes_ends_as_a_failed_run` |
+| *Deployed:* a transient task error on every try | `failed` | `failed` | `TransientTaskError`, `ArtefactReadError` or `ArtefactWriteError` | the task's own message | `test_retries_stop_at_the_limit_and_keep_the_reason` |
+| *Deployed:* the execution is aborted or hits the state machine timeout | `failed` or `skipped` | `failed` | `ABORTED` or `TIMED_OUT` | step did not report a result | `test_aborted_execution_is_reconciled` |
+| *Deployed:* the approver rejects | `failed` | `failed` | `ApprovalRejected` | rejected by the approver | `test_rejected_step_never_runs` |
+| *Deployed:* nobody decides within 24 h | `failed` | `failed` | `ApprovalTimedOut` | step was not approved | `test_unanswered_approval_times_out` |
+| A side-effecting step is run without an approval | `failed` | `failed` | `ApprovalRequiredError` | needs approval | `test_step_does_not_run_without_an_approval_even_if_invoked` |
+| Same idempotency key, same payload | unchanged | one run | none: HTTP 200 | the existing run | `test_same_key_and_payload_is_one_run` |
+| Same idempotency key, different payload | not run | not created | none: HTTP 409 | key was already used | `test_same_key_with_another_payload_is_rejected` |
 | *Deployed:* `StartExecution` is refused | all `skipped` | `failed` | `StartExecutionFailed` | run ended before its steps completed | `test_failed_start_closes_the_run_instead_of_leaving_it_pending` |
 | *Deployed:* duplicate delivery of a finished step | unchanged | unchanged | none | the stored result is returned without re-running | `test_duplicate_delivery_of_a_finished_step_does_not_rerun` |
 | *Deployed:* duplicate delivery while the step runs | unchanged | then as above | `DuplicateDeliveryError` (worker error) | none | `test_duplicate_delivery_while_running_is_refused` |

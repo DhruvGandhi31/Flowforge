@@ -7,9 +7,9 @@ synthetic data are labelled synthetic.
 
 | Target | Status |
 |---|---|
-| 50 mock runs reconcile to terminal states | not measured yet; 3 of 3 deployed smoke runs succeeded (below) |
-| Duplicate submission with the same idempotency key = one logical run | not built yet (M3) |
-| Failure injection (task timeout, malformed spec, task crash) each has a documented outcome | outcomes documented for the **local runner** in [runbook.md](runbook.md); deployed injection tests in M3 |
+| 50 mock runs reconcile to terminal states | 50 of 50 against moto with injected failures (below); deployed check pending |
+| Duplicate submission with the same idempotency key = one logical run | tested against moto; deployed check pending |
+| Failure injection (task timeout, malformed spec, task crash) each has a documented outcome | documented in [runbook.md](runbook.md), each with its test (moto); deployed check pending |
 | Negative authorisation tests all denied | not built yet (M4) |
 | Injection fixture cannot make the LLM task use a tool outside the allowlist | not built yet (M4) |
 | Bad script spec (wildcard IAM request, undeclared secret) rejected | not built yet (M5) |
@@ -53,3 +53,12 @@ Times come from the run record (`finished_at - submitted_at`). Three sequential 
 path works; they are not a latency benchmark, and no real model was called.
 
 An unsigned `GET /runs` (`curl`, same date) returned 403.
+
+## Milestone 3 runs
+
+**2026-12-28, local Windows 11, Python 3.12.16, AWS faked with moto (synthetic data)**
+
+`python -m pytest` reported `191 passed, 1 warning in 44.71s`. This includes
+`test_50_mock_runs_with_injected_failures_all_reach_a_terminal_state`: 50 runs in five equal groups
+(no failure, transient error, one worker crash, permanent crash, bad input). All 50 ended in the
+expected terminal state: 30 `succeeded`, 20 `failed`. These runs say nothing about AWS latency or cost.

@@ -11,7 +11,12 @@ class Settings:
     workflows_table: str
     runs_table: str
     artefacts_bucket: str
-    state_machine_arn: str | None = None  # control API only
+    state_machine_arn: str | None = None  # control API and schedule trigger
+    # Control API only. An empty approver list means nobody can approve.
+    approver_arns: frozenset[str] = frozenset()
+    schedule_group: str | None = None
+    schedule_target_arn: str | None = None
+    schedule_role_arn: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Self:
@@ -21,6 +26,10 @@ class Settings:
                 runs_table=env["FLOWFORGE_RUNS_TABLE"],
                 artefacts_bucket=env["FLOWFORGE_ARTEFACTS_BUCKET"],
                 state_machine_arn=env.get("FLOWFORGE_STATE_MACHINE_ARN"),
+                approver_arns=frozenset(env.get("FLOWFORGE_APPROVER_ARNS", "").split()),
+                schedule_group=env.get("FLOWFORGE_SCHEDULE_GROUP"),
+                schedule_target_arn=env.get("FLOWFORGE_SCHEDULE_TARGET_ARN"),
+                schedule_role_arn=env.get("FLOWFORGE_SCHEDULE_ROLE_ARN"),
             )
         except KeyError as exc:
             raise RuntimeError(f"missing environment variable {exc.args[0]}") from None

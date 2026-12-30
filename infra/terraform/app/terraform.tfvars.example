@@ -1,2 +1,4 @@
 # Copy to terraform.tfvars (git-ignored) and fill in.
 alert_email = "you@example.com"
+# Who may approve side-effecting steps (aws sts get-caller-identity --query Arn). Default: nobody.
+# approver_arns = ["arn:aws:iam::ACCOUNT_ID:user/NAME"]

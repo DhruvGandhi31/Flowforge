@@ -22,20 +22,37 @@ resource "aws_iam_role" "api" {
 data "aws_iam_policy_document" "api" {
   statement {
     sid       = "Registry"
-    actions   = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:Scan"]
+    actions   = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
     resources = [aws_dynamodb_table.workflows.arn]
   }
 
   statement {
     sid       = "Runs"
-    actions   = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:Query"]
+    actions   = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:Query"]
     resources = [aws_dynamodb_table.runs.arn, "${aws_dynamodb_table.runs.arn}/index/*"]
   }
 
   statement {
-    sid       = "StartRuns"
-    actions   = ["states:StartExecution"]
+    sid       = "StartAndResumeRuns"
+    actions   = ["states:StartExecution", "states:SendTaskSuccess", "states:SendTaskFailure"]
     resources = [local.state_machine_arn]
+  }
+
+  statement {
+    sid       = "WorkflowSchedules"
+    actions   = ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule"]
+    resources = ["${local.arn_prefix}:scheduler:${var.region}:${local.account_id}:schedule/${aws_scheduler_schedule_group.workflows.name}/*"]
+  }
+
+  statement {
+    sid       = "GiveSchedulesTheirOneRole" # pre-created and only able to invoke the trigger Lambda
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.scheduler.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["scheduler.amazonaws.com"]
+    }
   }
 
   statement {
@@ -76,6 +93,12 @@ data "aws_iam_policy_document" "worker" {
     sid       = "RunArtefacts"
     actions   = ["s3:GetObject", "s3:PutObject"]
     resources = ["${aws_s3_bucket.artefacts.arn}/runs/*"]
+  }
+
+  statement {
+    sid       = "PublishApprovedReports"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.artefacts.arn}/published/*"]
   }
 
   statement {

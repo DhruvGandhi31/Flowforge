@@ -18,6 +18,17 @@ variable "alert_email" {
   type        = string
 }
 
+variable "approver_arns" {
+  description = "IAM identity ARNs allowed to approve side-effecting steps, exactly as API Gateway reports them. Empty: nobody can approve. Replaced by the Cognito approver group in Milestone 4."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for arn in var.approver_arns : can(regex("^arn:aws[a-z-]*:(iam|sts)::[0-9]{12}:(user|assumed-role)/[^*\\s]+$", arn))])
+    error_message = "Each approver must be a full IAM user or assumed-role ARN, with no wildcards."
+  }
+}
+
 variable "lambda_zip_path" {
   description = "Deployment package built by scripts/build_lambda.py."
   type        = string

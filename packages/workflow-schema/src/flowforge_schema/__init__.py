@@ -4,6 +4,7 @@ from flowforge_schema.loader import MAX_SPEC_BYTES, SpecIssue, SpecValidationErr
 from flowforge_schema.registry import RegisteredWorkflow
 from flowforge_schema.runs import (
     TERMINAL_RUN_STATUSES,
+    Approval,
     RunError,
     RunRecord,
     RunStatus,
@@ -22,6 +23,7 @@ from flowforge_schema.tasks import (
     TASK_CATALOGUE,
     TASK_NAMES,
     DataQualityParams,
+    PublishReportParams,
     ReadFixtureParams,
     SummariseEventsParams,
     TaskName,
@@ -35,8 +37,10 @@ __all__ = [
     "TASK_CATALOGUE",
     "TASK_NAMES",
     "TERMINAL_RUN_STATUSES",
+    "Approval",
     "DataQualityParams",
     "Policy",
+    "PublishReportParams",
     "ReadFixtureParams",
     "RegisteredWorkflow",
     "RunError",

@@ -90,7 +90,9 @@ def test_step_moves_pending_running_terminal_only(store, pending):
     with pytest.raises(StepStateError):  # a duplicate delivery cannot claim it again
         store.claim_step(pending.run_id, 0, now)
 
-    done = StepResult(step_id="collect", task="read_fixture", status=StepStatus.SUCCEEDED)
+    done = StepResult(
+        step_id="collect", task="read_fixture", status=StepStatus.SUCCEEDED, attempts=1
+    )
     store.finish_step(pending.run_id, 0, done)
     with pytest.raises(StepStateError):
         store.finish_step(pending.run_id, 0, done)

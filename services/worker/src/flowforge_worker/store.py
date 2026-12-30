@@ -1,28 +1,37 @@
 """DynamoDB registry and run store, S3 artefact store (the deployed persistence layer).
 
-Tables (see infra/terraform/app/dynamodb.tf):
+Tables (see infra/terraform/app/storage.tf):
 - workflows: PK ``name`` (S), SK ``version`` (N). The spec is kept as canonical JSON plus the YAML.
 - runs: PK ``run_id`` (S). GSIs ``by_workflow`` (workflow_name, submitted_key) and ``all_runs``
   (kind, submitted_key) serve newest-first listings.
 
 Every state change is a conditional write: versions are insert-only, a run is created once, a
-step only moves pending -> running -> terminal, a finished run is never reopened, and the run's
+step only moves pending -> (awaiting approval -> pending) -> running -> terminal, a retry takes a
+running step over only with a higher attempt number, a finished run is never reopened, and the run's
 model-call counter never passes the policy limit. Deliveries are at-least-once; the conditions
 turn duplicates into refusals instead of double execution. Nothing here is exactly-once.
 """
 
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
-from typing import Any, Final, Self
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final, Literal, Self
 
 import boto3
 from boto3.dynamodb.conditions import Key
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
-from flowforge_schema import RegisteredWorkflow, RunRecord, StepResult, WorkflowSpec
+from flowforge_schema import (
+    Approval,
+    RegisteredWorkflow,
+    RunError,
+    RunRecord,
+    StepResult,
+    WorkflowSpec,
+)
 from flowforge_worker.model import ModelBudgetExceededError, ModelClient
 from flowforge_worker.settings import Settings
+from flowforge_worker.tasks import TransientTaskError
 
 RUN_KIND: Final = "run"
 BY_WORKFLOW_INDEX: Final = "by_workflow"
@@ -45,6 +54,10 @@ class RunExistsError(Exception):
 
 class StepStateError(Exception):
     """A conditional step transition was refused: the step was not in the expected state."""
+
+
+class ApprovalStateError(Exception):
+    """The step is not awaiting a decision, or was already decided differently."""
 
 
 def iso(moment: datetime) -> str:
@@ -140,6 +153,15 @@ class DynamoStore:
         item = response.get("Item")
         return _workflow_from_item(item) if item else None
 
+    def latest_workflow(self, name: str) -> RegisteredWorkflow | None:
+        response = self._workflows.query(
+            KeyConditionExpression=Key("name").eq(name),
+            ScanIndexForward=False,
+            Limit=1,
+            ConsistentRead=True,
+        )
+        return next((_workflow_from_item(item) for item in response["Items"]), None)
+
     def list_workflows(self) -> list[RegisteredWorkflow]:
         workflows = [_workflow_from_item(item) for item in _scan_all(self._workflows)]
         return sorted(workflows, key=lambda w: (w.name, w.version))
@@ -172,39 +194,137 @@ class DynamoStore:
 
     # --- runs: worker --------------------------------------------------------------------------
 
-    def claim_step(self, run_id: str, index: int, now: datetime) -> None:
-        """pending -> running, only if the run itself is still open."""
+    def claim_step(self, run_id: str, index: int, now: datetime, attempt: int = 1) -> None:
+        """pending -> running, only if the run itself is still open.
+
+        A step already ``running`` can be claimed only by a higher attempt: Step Functions
+        retries after the earlier invocation failed, and that earlier attempt is fenced off by
+        the attempt number in ``finish_step``.
+        """
         self._step_update(
             run_id,
             update=(
                 f"SET steps[{index}].#st = :running, steps[{index}].started_at = :now, "
+                f"steps[{index}].attempts = :attempt, "
                 "#st = :running, started_at = if_not_exists(started_at, :now)"
             ),
-            condition=f"steps[{index}].#st = :pending AND #st IN (:pending, :running)",
-            values={":running": "running", ":pending": "pending", ":now": iso(now)},
+            condition=(
+                f"(steps[{index}].#st = :pending OR "
+                f"(steps[{index}].#st = :running AND steps[{index}].attempts < :attempt)) "
+                "AND #st IN (:pending, :running)"
+            ),
+            values={
+                ":running": "running",
+                ":pending": "pending",
+                ":now": iso(now),
+                ":attempt": attempt,
+            },
         )
 
     def finish_step(self, run_id: str, index: int, result: StepResult) -> None:
-        """running -> terminal, recording the step result."""
+        """running -> terminal, only for the attempt that holds the step."""
         self._step_update(
             run_id,
             update=f"SET steps[{index}] = :result",
-            condition=f"steps[{index}].#st = :running",
+            condition=f"steps[{index}].#st = :running AND steps[{index}].attempts = :attempt",
             values={
                 ":result": result.model_dump(mode="json", exclude_none=True),
+                ":running": "running",
+                ":attempt": result.attempts,
+            },
+        )
+
+    def request_approval(self, run_id: str, index: int, token: str, now: datetime) -> None:
+        """pending -> awaiting_approval, keeping the callback token.
+
+        The token is a separate attribute, never part of ``RunRecord``, so no API response can
+        contain it.
+        """
+        self._step_update(
+            run_id,
+            update=(
+                f"SET steps[{index}].#st = :awaiting, steps[{index}].approval = :approval, "
+                "approval_token = :token, #st = :running"
+            ),
+            condition=(
+                f"steps[{index}].#st = :pending "
+                f"AND attribute_not_exists(steps[{index}].approval) AND #st IN (:pending, :running)"
+            ),
+            values={
+                ":awaiting": "awaiting_approval",
+                ":approval": Approval(requested_at=now).model_dump(mode="json", exclude_none=True),
+                ":token": token,
+                ":pending": "pending",
                 ":running": "running",
             },
         )
 
+    # --- approvals: control API ----------------------------------------------------------------
+
+    def decide_approval(
+        self,
+        run: RunRecord,
+        index: int,
+        decision: Literal["approve", "reject"],
+        decided_by: str,
+        now: datetime,
+    ) -> None:
+        """Record one decision. Approving makes the step claimable and gives the run back the
+        time it spent waiting; rejecting fails the step."""
+        step = run.steps[index]
+        if step.approval is None:
+            raise ApprovalStateError("step is not awaiting approval")
+        approval = step.approval.model_copy(
+            update={"decision": decision, "decided_by": decided_by, "decided_at": now}
+        )
+        values: dict[str, Any] = {
+            ":approval": approval.model_dump(mode="json", exclude_none=True),
+            ":awaiting": "awaiting_approval",
+            ":running": "running",
+        }
+        update = f"SET steps[{index}].approval = :approval, steps[{index}].#st = :next"
+        if decision == "approve":
+            waited = max(now - step.approval.requested_at, timedelta(0))
+            values |= {":next": "pending", ":deadline": iso((run.deadline_at or now) + waited)}
+            update += ", deadline_at = :deadline"
+        else:
+            error = RunError(
+                type="ApprovalRejected", message="rejected by the approver", step_id=step.step_id
+            )
+            values |= {":next": "failed", ":now": iso(now), ":error": error.model_dump()}
+            update += f", steps[{index}].finished_at = :now, steps[{index}].#err = :error"
+        try:
+            self._step_update(
+                run.run_id,
+                update=update,
+                condition=f"steps[{index}].#st = :awaiting AND #st = :running",
+                values=values,
+                names=STATUS if decision == "approve" else {**STATUS, "#err": "error"},
+            )
+        except StepStateError:
+            raise ApprovalStateError("step is not awaiting approval") from None
+
+    def approval_token(self, run_id: str) -> str | None:
+        response = self._runs.get_item(
+            Key={"run_id": run_id}, ConsistentRead=True, ProjectionExpression="approval_token"
+        )
+        token = response.get("Item", {}).get("approval_token")
+        return str(token) if token else None
+
     def _step_update(
-        self, run_id: str, update: str, condition: str, values: dict[str, Any]
+        self,
+        run_id: str,
+        update: str,
+        condition: str,
+        values: dict[str, Any],
+        names: dict[str, str] = STATUS,
     ) -> None:
         try:
             self._runs.update_item(
                 Key={"run_id": run_id},
                 UpdateExpression=update,
                 ConditionExpression=condition,
-                ExpressionAttributeNames=STATUS,
+                ExpressionAttributeNames=names,
                 ExpressionAttributeValues=values,
             )
         except ClientError as exc:
@@ -271,12 +391,27 @@ class ArtefactStore:
         return f"runs/{run_id}/steps/{step_id}.json"
 
     def write(self, run_id: str, step_id: str, output: dict[str, Any]) -> str:
-        key = self.key(run_id, step_id)
-        body = json.dumps(output, separators=(",", ":")).encode("utf-8")
-        self._s3.put_object(Bucket=self._bucket, Key=key, Body=body, ContentType="application/json")
+        return self._put(self.key(run_id, step_id), output)
+
+    def publish(self, run_id: str, step_id: str, document: dict[str, Any]) -> str:
+        """The ``Publisher`` for approved steps: outside ``runs/``, so it does not expire."""
+        key = self._put(f"published/{run_id}/{step_id}.json", document)
+        return f"s3://{self._bucket}/{key}"
+
+    def _put(self, key: str, document: dict[str, Any]) -> str:
+        body = json.dumps(document, separators=(",", ":")).encode("utf-8")
+        try:
+            self._s3.put_object(
+                Bucket=self._bucket, Key=key, Body=body, ContentType="application/json"
+            )
+        except (ClientError, BotoCoreError):
+            raise TransientTaskError("could not write to the artefact bucket") from None
         return key
 
     def read(self, run_id: str, step_id: str) -> dict[str, Any]:
-        response = self._s3.get_object(Bucket=self._bucket, Key=self.key(run_id, step_id))
-        data: dict[str, Any] = json.loads(response["Body"].read())
+        try:
+            response = self._s3.get_object(Bucket=self._bucket, Key=self.key(run_id, step_id))
+            data: dict[str, Any] = json.loads(response["Body"].read())
+        except (ClientError, BotoCoreError):
+            raise TransientTaskError("could not read upstream output") from None
         return data

@@ -1,39 +1,113 @@
 {
-  "Comment": "FlowForge run executor. One state machine serves every workflow: the execution input carries the run id and its step ids in dependency order. Steps run one at a time and the first failure stops the run; Finalize then writes the terminal run record. Retries arrive in Milestone 3.",
-  "TimeoutSeconds": 4500,
+  "Comment": "FlowForge run executor. One state machine serves every workflow: the execution input carries the run id and its steps in dependency order. Steps run one at a time and the first failure stops the run; Finalize then writes the terminal run record. Transient errors are retried with backoff. A side-effecting step waits for an approver's callback (up to 24 h) before it runs.",
+  "TimeoutSeconds": 91800,
   "StartAt": "Init",
   "States": {
     "Init": {
       "Type": "Pass",
       "Parameters": {
         "run_id.$": "$.run_id",
-        "step_ids.$": "$.step_ids",
+        "steps.$": "$.steps",
         "failure": null
       },
       "Next": "RunSteps"
     },
     "RunSteps": {
       "Type": "Map",
-      "ItemsPath": "$.step_ids",
+      "ItemsPath": "$.steps",
       "MaxConcurrency": 1,
       "ItemSelector": {
-        "action": "run_step",
         "run_id.$": "$.run_id",
-        "step_id.$": "$$.Map.Item.Value"
+        "step_id.$": "$$.Map.Item.Value.step_id",
+        "needs_approval.$": "$$.Map.Item.Value.needs_approval"
       },
       "ItemProcessor": {
         "ProcessorConfig": {
           "Mode": "INLINE"
         },
-        "StartAt": "RunStep",
+        "StartAt": "NeedsApproval",
         "States": {
+          "NeedsApproval": {
+            "Type": "Choice",
+            "Choices": [
+              {
+                "Variable": "$.needs_approval",
+                "BooleanEquals": true,
+                "Next": "WaitForApproval"
+              }
+            ],
+            "Default": "RunStep"
+          },
+          "WaitForApproval": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+            "Parameters": {
+              "FunctionName": "${worker_function_arn}",
+              "Payload": {
+                "action": "request_approval",
+                "run_id.$": "$.run_id",
+                "step_id.$": "$.step_id",
+                "task_token.$": "$$.Task.Token"
+              }
+            },
+            "TimeoutSeconds": 86400,
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.TooManyRequestsException"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 3,
+                "BackoffRate": 2,
+                "JitterStrategy": "FULL"
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.Timeout"
+                ],
+                "ResultPath": null,
+                "Next": "ApprovalTimedOut"
+              }
+            ],
+            "ResultPath": null,
+            "Next": "RunStep"
+          },
+          "ApprovalTimedOut": {
+            "Type": "Fail",
+            "Error": "ApprovalTimedOut"
+          },
           "RunStep": {
             "Type": "Task",
             "Resource": "arn:aws:states:::lambda:invoke",
             "Parameters": {
               "FunctionName": "${worker_function_arn}",
-              "Payload.$": "$"
+              "Payload": {
+                "action": "run_step",
+                "run_id.$": "$.run_id",
+                "step_id.$": "$.step_id",
+                "retry_count.$": "$$.State.RetryCount"
+              }
             },
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.ServiceException",
+                  "Lambda.AWSLambdaException",
+                  "Lambda.SdkClientException",
+                  "Lambda.TooManyRequestsException",
+                  "Lambda.Unknown",
+                  "Sandbox.Timedout",
+                  "Runtime.ExitError",
+                  "TransientTaskError"
+                ],
+                "IntervalSeconds": 2,
+                "MaxAttempts": 3,
+                "BackoffRate": 2,
+                "JitterStrategy": "FULL"
+              }
+            ],
             "OutputPath": "$.Payload",
             "Next": "CheckStep"
           },
@@ -69,7 +143,9 @@
       "ResultPath": null,
       "Catch": [
         {
-          "ErrorEquals": ["States.ALL"],
+          "ErrorEquals": [
+            "States.ALL"
+          ],
           "ResultPath": "$.failure",
           "Next": "Finalize"
         }
@@ -87,6 +163,23 @@
           "failure.$": "$.failure"
         }
       },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "Lambda.Unknown",
+            "Sandbox.Timedout",
+            "Runtime.ExitError"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2,
+          "JitterStrategy": "FULL"
+        }
+      ],
       "OutputPath": "$.Payload",
       "Next": "RunOutcome"
     },

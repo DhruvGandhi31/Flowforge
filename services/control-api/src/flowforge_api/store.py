@@ -17,9 +17,10 @@ __all__ = ["InMemoryStore", "RunExistsError", "Store", "VersionConflictError"]
 class Store(Protocol):
     def put_workflow(self, workflow: RegisteredWorkflow) -> tuple[RegisteredWorkflow, bool]: ...
     def get_workflow(self, name: str, version: int) -> RegisteredWorkflow | None: ...
+    def latest_workflow(self, name: str) -> RegisteredWorkflow | None: ...
     def list_workflows(self) -> list[RegisteredWorkflow]: ...
     def create_run(self, run: RunRecord) -> None: ...
-    def get_run(self, run_id: str) -> RunRecord | None: ...
+    def get_run(self, run_id: str, consistent: bool = False) -> RunRecord | None: ...
     def list_runs(self, workflow: str | None = None, limit: int = 50) -> list[RunRecord]: ...
 
 
@@ -44,6 +45,9 @@ class InMemoryStore:
     def get_workflow(self, name: str, version: int) -> RegisteredWorkflow | None:
         return self._workflows.get((name, version))
 
+    def latest_workflow(self, name: str) -> RegisteredWorkflow | None:
+        return next((w for w in reversed(self.list_workflows()) if w.name == name), None)
+
     def list_workflows(self) -> list[RegisteredWorkflow]:
         with self._lock:
             workflows = list(self._workflows.values())
@@ -60,7 +64,7 @@ class InMemoryStore:
         with self._lock:
             self._runs[run.run_id] = run
 
-    def get_run(self, run_id: str) -> RunRecord | None:
+    def get_run(self, run_id: str, consistent: bool = False) -> RunRecord | None:
         return self._runs.get(run_id)
 
     def list_runs(self, workflow: str | None = None, limit: int = 50) -> list[RunRecord]:
