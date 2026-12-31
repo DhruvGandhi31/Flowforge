@@ -9,11 +9,11 @@ import boto3
 import pytest
 from pydantic import ValidationError
 
-from flowforge_schema import RunStatus, StepStatus
-from flowforge_worker import handler as worker
-from flowforge_worker.runner import new_pending_run, new_run_id
-from flowforge_worker.store import ArtefactStore
-from flowforge_worker.tasks import BUILTIN_TASKS
+from jobpermit_schema import RunStatus, StepStatus
+from jobpermit_worker import handler as worker
+from jobpermit_worker.runner import new_pending_run, new_run_id
+from jobpermit_worker.store import ArtefactStore
+from jobpermit_worker.tasks import BUILTIN_TASKS
 
 
 @pytest.fixture

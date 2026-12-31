@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from flowforge_schema import RunStatus, StepResult, StepStatus
-from flowforge_worker.model import ModelBudgetExceededError
-from flowforge_worker.runner import finalize_record, new_pending_run, new_run_id
-from flowforge_worker.store import (
+from jobpermit_schema import RunStatus, StepResult, StepStatus
+from jobpermit_worker.model import ModelBudgetExceededError
+from jobpermit_worker.runner import finalize_record, new_pending_run, new_run_id
+from jobpermit_worker.store import (
     DynamoBudget,
     RunExistsError,
     StepStateError,

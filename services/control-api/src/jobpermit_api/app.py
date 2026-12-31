@@ -26,8 +26,8 @@ from fastapi import (
     Response,
 )
 
-from flowforge_api.executor import Executor, LocalExecutor, ResumeError
-from flowforge_api.models import (
+from jobpermit_api.executor import Executor, LocalExecutor, ResumeError
+from jobpermit_api.models import (
     ApprovalRequest,
     ErrorResponse,
     RegisteredWorkflow,
@@ -36,13 +36,13 @@ from flowforge_api.models import (
     SubmitRunRequest,
     WorkflowSummary,
 )
-from flowforge_api.schedules import NoSchedules, ScheduleRejectedError, Schedules
-from flowforge_api.store import InMemoryStore, Store, VersionConflictError
-from flowforge_api.submission import IdempotencyConflictError, submit
-from flowforge_schema import NAME_PATTERN, RunRecord, SpecValidationError, parse_spec
-from flowforge_worker.store import ApprovalStateError
+from jobpermit_api.schedules import NoSchedules, ScheduleRejectedError, Schedules
+from jobpermit_api.store import InMemoryStore, Store, VersionConflictError
+from jobpermit_api.submission import IdempotencyConflictError, submit
+from jobpermit_schema import NAME_PATTERN, RunRecord, SpecValidationError, parse_spec
+from jobpermit_worker.store import ApprovalStateError
 
-logger = logging.getLogger("flowforge.api")
+logger = logging.getLogger("jobpermit.api")
 
 
 def get_store(request: Request) -> Store:

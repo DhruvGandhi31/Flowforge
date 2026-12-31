@@ -1,6 +1,6 @@
 """Store interface used by the API, and the in-memory store for local runs and tests.
 
-The deployed store is ``flowforge_worker.store.DynamoStore``; both satisfy ``Store``. Writes here
+The deployed store is ``jobpermit_worker.store.DynamoStore``; both satisfy ``Store``. Writes here
 mirror DynamoDB's conditional puts: a registered version is never overwritten and a run id is
 created once.
 """
@@ -8,8 +8,8 @@ created once.
 import threading
 from typing import Protocol
 
-from flowforge_schema import RegisteredWorkflow, RunRecord
-from flowforge_worker.store import RunExistsError, VersionConflictError
+from jobpermit_schema import RegisteredWorkflow, RunRecord
+from jobpermit_worker.store import RunExistsError, VersionConflictError
 
 __all__ = ["InMemoryStore", "RunExistsError", "Store", "VersionConflictError"]
 

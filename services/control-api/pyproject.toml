@@ -3,17 +3,17 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "flowforge-control-api"
+name = "jobpermit-control-api"
 version = "0.1.0"
 description = "JobPermit control API (FastAPI): workflow registry and run submission."
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115,<1",
     "mangum>=0.19,<1",  # API Gateway event <-> ASGI adapter for Lambda
-    "flowforge-workflow-schema",
+    "jobpermit-workflow-schema",
     # Run persistence (DynamoStore), the shared step runner and the local executor.
-    "flowforge-worker",
+    "jobpermit-worker",
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/flowforge_api"]
+packages = ["src/jobpermit_api"]

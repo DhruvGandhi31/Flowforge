@@ -5,8 +5,8 @@ Deploy and teardown steps are in the README.
 ## Everyday commands
 
 ```bash
-python -m flowforge_schema workflows/*.yaml                         # validate specs (exit 1 if invalid)
-python -m flowforge_worker workflows/security-event-summary.yaml    # run locally, prints the run record
+python -m jobpermit_schema workflows/*.yaml                         # validate specs (exit 1 if invalid)
+python -m jobpermit_worker workflows/security-event-summary.yaml    # run locally, prints the run record
 python -m pytest                                                    # full test suite (AWS via moto)
 python scripts/build_lambda.py                                      # build/lambda.zip
 python scripts/smoke_test.py --api-url <api_endpoint> [--runs N]    # deployed check (billed)
@@ -26,7 +26,7 @@ it also triggers the alarm.
 ## Schedules
 
 - **Stop one:** register a newer version of the workflow with `trigger: manual`.
-- **A scheduled run is missing:** check `/aws/lambda/flowforge-schedule-trigger`. No alarm covers a
+- **A scheduled run is missing:** check `/aws/lambda/jobpermit-schedule-trigger`. No alarm covers a
   schedule that never starts a run.
 - **502 on registration:** the version is stored but its schedule is not. Register the same content again.
 
@@ -37,18 +37,18 @@ The failing step carries the same error, steps before it are `succeeded`, and st
 `skipped`.
 
 Deployed, to find out more about a run:
-1. **Record.** `GET /runs/{run_id}`, or the `flowforge-runs` table item.
-2. **Execution.** Step Functions console > `flowforge-run-executor` > execution named `<run_id>`.
-3. **Logs.** CloudWatch Logs Insights over `/aws/lambda/flowforge-worker` and
-   `/aws/lambda/flowforge-control-api`:
+1. **Record.** `GET /runs/{run_id}`, or the `jobpermit-runs` table item.
+2. **Execution.** Step Functions console > `jobpermit-run-executor` > execution named `<run_id>`.
+3. **Logs.** CloudWatch Logs Insights over `/aws/lambda/jobpermit-worker` and
+   `/aws/lambda/jobpermit-control-api`:
    ```
    fields @timestamp, level, message, step_id, status, error
    | filter run_id = "<run_id>" | sort @timestamp asc
    ```
-4. **Artefacts.** `s3://flowforge-artefacts-<account>-ap-southeast-2/runs/<run_id>/steps/<step_id>.json`.
+4. **Artefacts.** `s3://jobpermit-artefacts-<account>-ap-southeast-2/runs/<run_id>/steps/<step_id>.json`.
    They expire after 30 days.
 
-## When the `flowforge-run-failures` alarm fires
+## When the `jobpermit-run-failures` alarm fires
 
 1. List recent failed runs: `GET /runs?limit=20`, then look at `status` and `error`.
 2. If `error.type` is a task error (`TaskError`, `StepTimeoutError`, `ModelBudgetExceededError`),

@@ -16,7 +16,7 @@ resource "aws_lambda_function" "api" {
   role             = aws_iam_role.api.arn
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)
-  handler          = "flowforge_api.lambda_handler.handler"
+  handler          = "jobpermit_api.lambda_handler.handler"
   runtime          = "python3.12"
   architectures    = ["arm64"]
   memory_size      = 512
@@ -24,11 +24,11 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = merge(local.lambda_env, {
-      FLOWFORGE_STATE_MACHINE_ARN   = local.state_machine_arn
-      FLOWFORGE_APPROVER_ARNS       = join(" ", var.approver_arns)
-      FLOWFORGE_SCHEDULE_GROUP      = aws_scheduler_schedule_group.workflows.name
-      FLOWFORGE_SCHEDULE_TARGET_ARN = aws_lambda_function.schedule_trigger.arn
-      FLOWFORGE_SCHEDULE_ROLE_ARN   = aws_iam_role.scheduler.arn
+      JOBPERMIT_STATE_MACHINE_ARN   = local.state_machine_arn
+      JOBPERMIT_APPROVER_ARNS       = join(" ", var.approver_arns)
+      JOBPERMIT_SCHEDULE_GROUP      = aws_scheduler_schedule_group.workflows.name
+      JOBPERMIT_SCHEDULE_TARGET_ARN = aws_lambda_function.schedule_trigger.arn
+      JOBPERMIT_SCHEDULE_ROLE_ARN   = aws_iam_role.scheduler.arn
     })
   }
 
@@ -48,7 +48,7 @@ resource "aws_lambda_function" "worker" {
   role             = aws_iam_role.worker.arn
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)
-  handler          = "flowforge_worker.handler.handler"
+  handler          = "jobpermit_worker.handler.handler"
   runtime          = "python3.12"
   architectures    = ["arm64"]
   memory_size      = 512

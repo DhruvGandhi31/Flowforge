@@ -2,7 +2,7 @@
 
 Tasks never hold a model client directly: they call ``Budget.call``, which refuses once the run's
 budget is spent. ``ModelBudget`` counts in memory (local runner); the deployed worker counts with a
-conditional DynamoDB update (``flowforge_worker.store.DynamoBudget``) because a run's steps execute
+conditional DynamoDB update (``jobpermit_worker.store.DynamoBudget``) because a run's steps execute
 in separate Lambda invocations. Only an offline stand-in model exists until Milestone 4.
 """
 

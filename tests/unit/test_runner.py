@@ -7,21 +7,21 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from flowforge_schema import (
+from jobpermit_schema import (
     TERMINAL_RUN_STATUSES,
     RunError,
     RunStatus,
     StepStatus,
     parse_spec,
 )
-from flowforge_worker.__main__ import main as run_cli
-from flowforge_worker.runner import (
+from jobpermit_worker.__main__ import main as run_cli
+from jobpermit_worker.runner import (
     MAX_OUTPUT_BYTES,
     finalize_record,
     new_pending_run,
     run_workflow,
 )
-from flowforge_worker.tasks import BUILTIN_TASKS, TaskError
+from jobpermit_worker.tasks import BUILTIN_TASKS, TaskError
 
 
 def _with(task_name, fn):

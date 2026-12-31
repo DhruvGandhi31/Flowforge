@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from flowforge_schema import (
+from jobpermit_schema import (
     TASK_CATALOGUE,
     TASK_NAMES,
     DataQualityParams,
@@ -13,8 +13,8 @@ from flowforge_schema import (
     SummariseEventsParams,
     TaskParams,
 )
-from flowforge_worker.model import ModelBudget, ModelBudgetExceededError, offline_model
-from flowforge_worker.tasks import (
+from jobpermit_worker.model import ModelBudget, ModelBudgetExceededError, offline_model
+from jobpermit_worker.tasks import (
     BUILTIN_TASKS,
     MAX_PROMPT_EVENTS,
     MAX_SUMMARY_CHARS,

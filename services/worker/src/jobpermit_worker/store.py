@@ -21,7 +21,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import BotoCoreError, ClientError
 
-from flowforge_schema import (
+from jobpermit_schema import (
     Approval,
     RegisteredWorkflow,
     RunError,
@@ -29,9 +29,9 @@ from flowforge_schema import (
     StepResult,
     WorkflowSpec,
 )
-from flowforge_worker.model import ModelBudgetExceededError, ModelClient
-from flowforge_worker.settings import Settings
-from flowforge_worker.tasks import TransientTaskError
+from jobpermit_worker.model import ModelBudgetExceededError, ModelClient
+from jobpermit_worker.settings import Settings
+from jobpermit_worker.tasks import TransientTaskError
 
 RUN_KIND: Final = "run"
 BY_WORKFLOW_INDEX: Final = "by_workflow"

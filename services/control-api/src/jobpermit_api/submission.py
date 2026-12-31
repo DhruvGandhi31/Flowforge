@@ -9,10 +9,10 @@ import json
 import uuid
 from typing import Final, Literal
 
-from flowforge_api.executor import Executor
-from flowforge_api.store import RunExistsError, Store
-from flowforge_schema import RegisteredWorkflow, RunRecord, RunStatus
-from flowforge_worker.runner import new_pending_run, new_run_id
+from jobpermit_api.executor import Executor
+from jobpermit_api.store import RunExistsError, Store
+from jobpermit_schema import RegisteredWorkflow, RunRecord, RunStatus
+from jobpermit_worker.runner import new_pending_run, new_run_id
 
 _NAMESPACE: Final = uuid.UUID("6f0f3c0e-5a0b-4b53-9d5e-0f7a4b0c1d2e")
 

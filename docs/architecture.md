@@ -19,7 +19,7 @@ client --SigV4--> API Gateway HTTP API --> control API Lambda (FastAPI + Mangum)
                                               | 1. put run (pending), conditional
                                               | 2. StartExecution(name = run_id)
                                               v
-            DynamoDB (workflows, runs) <-- Step Functions "flowforge-run-executor"
+            DynamoDB (workflows, runs) <-- Step Functions "jobpermit-run-executor"
                      ^                        | Map over steps, MaxConcurrency 1, retries;
                      |                        | waits for an approval callback if needed
                      |                        v
@@ -32,7 +32,7 @@ EventBridge rule (execution failed, timed out, aborted) --> worker "finalize"
 
 | Component | Code | Local | Deployed |
 |---|---|---|---|
-| Spec schema, validator | `flowforge_schema` | same | same, in both Lambdas and CI |
+| Spec schema, validator | `jobpermit_schema` | same | same, in both Lambdas and CI |
 | Registry | `InMemoryStore` / `DynamoStore` | dict + lock | `workflows` table, insert-only conditional put |
 | Run records | same stores | dict | `runs` table + GSIs `by_workflow`, `all_runs` |
 | Orchestration | `runner.run_workflow` / state machine | in-process | Step Functions Standard (`state_machine.asl.json`) |
@@ -98,12 +98,12 @@ claims exactly-once.
 
 - **Two Terraform stacks.**
   - `bootstrap` (local state, you apply it once) holds what the app must not be able to change:
-    the state bucket, the `flowforge-runtime-boundary` permission boundary, the GitHub OIDC deploy
+    the state bucket, the `jobpermit-runtime-boundary` permission boundary, the GitHub OIDC deploy
     role and the budget alert.
   - `app` (S3 backend with lockfile) holds the runtime resources.
 - **Deploy role vs runtime roles.**
   - The CI deploy role trusts only `repo:<owner>/<repo>:environment:dev`.
-  - It can create IAM roles only named `flowforge-runtime-*`, and only with the boundary attached;
+  - It can create IAM roles only named `jobpermit-runtime-*`, and only with the boundary attached;
     it cannot remove or change a boundary.
   - It has control-plane-only access to the tables and the artefact bucket: it cannot read runs
     or artefacts.
@@ -117,7 +117,7 @@ claims exactly-once.
     outputs are logged.
   - API Gateway writes access logs without bodies.
   - All log groups keep 14 days.
-- **Alarm.** `flowforge-run-failures` fires on the sum of `ExecutionsFailed`, `ExecutionsTimedOut`
+- **Alarm.** `jobpermit-run-failures` fires on the sum of `ExecutionsFailed`, `ExecutionsTimedOut`
   and `ExecutionsAborted` (5 minutes, >= 1) and notifies an SNS email topic.
 - **Cost guards.** On-demand tables; API throttling of 5 requests/s (burst 10); a 30-day lifecycle on
   artefacts; 14-day logs; a budget alert at 50% and 80% actual, and 100% forecast. All resources
@@ -125,7 +125,7 @@ claims exactly-once.
 
 ## Key design choices
 
-- **The task catalogue is the allowlist.** `flowforge_schema.tasks.TASK_CATALOGUE` lists every
+- **The task catalogue is the allowlist.** `jobpermit_schema.tasks.TASK_CATALOGUE` lists every
   approved task type with its params model and three flags: `uses_model`, `consumes_input` and `side_effect`. A spec
   can only name catalogue tasks, and each step's params must validate against that task's model.
 - **Validation is total, and errors are collected.** A `WorkflowSpec` object only exists if every

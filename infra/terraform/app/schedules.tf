@@ -93,14 +93,14 @@ resource "aws_lambda_function" "schedule_trigger" {
   role             = aws_iam_role.schedule_trigger.arn
   filename         = var.lambda_zip_path
   source_code_hash = filebase64sha256(var.lambda_zip_path)
-  handler          = "flowforge_api.schedule_handler.handler"
+  handler          = "jobpermit_api.schedule_handler.handler"
   runtime          = "python3.12"
   architectures    = ["arm64"]
   memory_size      = 512
   timeout          = 30
 
   environment {
-    variables = merge(local.lambda_env, { FLOWFORGE_STATE_MACHINE_ARN = local.state_machine_arn })
+    variables = merge(local.lambda_env, { JOBPERMIT_STATE_MACHINE_ARN = local.state_machine_arn })
   }
 
   logging_config {

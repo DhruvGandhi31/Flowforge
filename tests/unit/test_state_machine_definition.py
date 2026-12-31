@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from flowforge_worker.handler import MAX_RETRIES
+from jobpermit_worker.handler import MAX_RETRIES
 
 ASL = Path(__file__).resolve().parents[2] / "infra/terraform/app/state_machine.asl.json"
-WORKER = "arn:aws:lambda:ap-southeast-2:123456789012:function:flowforge-worker"
+WORKER = "arn:aws:lambda:ap-southeast-2:123456789012:function:jobpermit-worker"
 
 
 @pytest.fixture

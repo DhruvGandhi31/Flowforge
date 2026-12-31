@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from flowforge_schema import MAX_SPEC_BYTES, RegisteredWorkflow, SpecIssue, WorkflowName
+from jobpermit_schema import MAX_SPEC_BYTES, RegisteredWorkflow, SpecIssue, WorkflowName
 
 __all__ = [
     "ApprovalRequest",

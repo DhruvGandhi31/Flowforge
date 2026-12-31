@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from flowforge_schema import (
+from jobpermit_schema import (
     MAX_SPEC_BYTES,
     ReadFixtureParams,
     RunStatus,
@@ -12,9 +12,9 @@ from flowforge_schema import (
     Step,
     parse_spec,
 )
-from flowforge_worker.model import ModelBudget, offline_model
-from flowforge_worker.runner import run_workflow
-from flowforge_worker.tasks import BUILTIN_TASKS, TaskContext, TaskError, read_fixture
+from jobpermit_worker.model import ModelBudget, offline_model
+from jobpermit_worker.runner import run_workflow
+from jobpermit_worker.tasks import BUILTIN_TASKS, TaskContext, TaskError, read_fixture
 
 
 def _root_issue(text: str) -> str:

@@ -1,10 +1,37 @@
-# JobPermit
+<h1 align="center">JobPermit</h1>
 
-**A guardrailed workflow runner on AWS.** Teams run validated, versioned automation jobs on shared
-serverless infrastructure. Limits are enforced in code, and every run is recorded.
+<p align="center">
+  <strong>A guardrailed workflow runner on AWS.</strong><br>
+  Teams run validated, versioned automation jobs on shared serverless infrastructure.<br>
+  Limits are enforced in code, and every run is recorded.
+</p>
 
-The name comes from the industrial *permit to work*: a risky job doesn't start until it has been
-checked, authorised and recorded. JobPermit applies the same rule to automation jobs.
+<p align="center">
+  <a href="https://github.com/DhruvGandhi31/JobPermit/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/DhruvGandhi31/JobPermit/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white"></a>
+  <a href="pyproject.toml"><img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white"></a>
+  <a href="pyproject.toml"><img alt="Types: mypy strict" src="https://img.shields.io/badge/types-mypy%20strict-2A6DB2"></a>
+  <a href="pyproject.toml"><img alt="Lint: Ruff" src="https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black"></a>
+  <a href="infra/terraform"><img alt="Terraform 1.10 or newer" src="https://img.shields.io/badge/terraform-%E2%89%A5%201.10-844FBA?logo=terraform&logoColor=white"></a>
+  <a href="#deploy-to-aws"><img alt="AWS region ap-southeast-2" src="https://img.shields.io/badge/AWS-ap--southeast--2-FF9900"></a>
+</p>
+
+<p align="center">
+  <img alt="Built with Python, FastAPI, AWS, DynamoDB, Terraform and GitHub Actions" src="https://skillicons.dev/icons?i=py,fastapi,aws,dynamodb,terraform,githubactions">
+</p>
+
+<p align="center">
+  <a href="#why-this-exists">Why</a> ·
+  <a href="#demo">Demo</a> ·
+  <a href="#what-it-guarantees">Guarantees</a> ·
+  <a href="#how-a-run-works">How it works</a> ·
+  <a href="#quick-start-local-no-aws-needed">Quick start</a> ·
+  <a href="#control-api">API</a> ·
+  <a href="#deploy-to-aws">Deploy</a> ·
+  <a href="#documentation">Docs</a>
+</p>
+
+> The name comes from the industrial *permit to work*: a risky job doesn't start until it has been
+> checked, authorised and recorded. JobPermit applies the same rule to automation jobs.
 
 ## Why this exists
 
@@ -32,6 +59,35 @@ JobPermit is the middle path:
 The point of the project is that execution and governance layer, not the tasks themselves. The
 LLM step is deliberately one bounded task among several. What's being demonstrated is the control
 around it.
+
+## Demo
+
+[`approved-quality-report.yaml`](workflows/approved-quality-report.yaml) checks a synthetic dataset,
+then publishes a report. Publishing is a side effect, so it needs a permit. This is real output from
+the local runner, trimmed to the fields that matter.
+
+**Without approval**, the checks run but the publish step is refused:
+
+```console
+$ python -m jobpermit_worker workflows/approved-quality-report.yaml
+"status": "failed"
+  collect   succeeded
+  quality   succeeded
+  publish   failed     ApprovalRequiredError: task 'publish_report' has a side effect and needs approval
+```
+
+**With approval**, the same workflow finishes, and the report lists the defects planted in the data:
+
+```console
+$ python -m jobpermit_worker --approve workflows/approved-quality-report.yaml
+"status": "succeeded"
+  collect   succeeded
+  quality   succeeded  16 records: 1 not an object, 1 duplicate id (evt-012), 1 missing severity
+  publish   succeeded
+```
+
+The runner prints the full run record as JSON. On AWS, the run pauses until an approver decides
+through the API.
 
 ## What it guarantees
 
@@ -84,8 +140,8 @@ python3.12 -m venv .venv                      # Windows: py -3.12 -m venv .venv
 source .venv/bin/activate                     # Windows: .venv\Scripts\activate
 python -m pip install -r requirements-dev.txt
 
-python -m flowforge_schema workflows/*.yaml                    # validate specs; exit 1 if any is invalid
-python -m flowforge_worker workflows/security-event-summary.yaml   # run one locally; prints the run record
+python -m jobpermit_schema workflows/*.yaml                    # validate specs; exit 1 if any is invalid
+python -m jobpermit_worker workflows/security-event-summary.yaml   # run one locally; prints the run record
 ```
 
 Runner exit codes: `0` succeeded, `1` failed or timed out, `2` invalid spec.
@@ -95,7 +151,7 @@ Checks, the same ones CI runs:
 ```bash
 python -m pytest                                             # all tests; AWS code runs against moto fakes
 ruff check . && ruff format --check .                        # lint
-mypy -p flowforge_schema -p flowforge_worker -p flowforge_api   # types (strict)
+mypy -p jobpermit_schema -p jobpermit_worker -p jobpermit_api   # types (strict)
 ```
 
 The test suite never touches a real AWS account.
@@ -192,7 +248,7 @@ with admin rights. Everything deploys to `ap-southeast-2`.
    3. Set the `dev` environment variables `ALERT_EMAIL` and `APPROVER_ARNS` (a JSON list).
    4. Run the **deploy** workflow manually, choosing `plan` or `apply`.
 
-Every resource is tagged `Project=flowforge`. To see per-project cost, activate the `Project` tag
+Every resource is tagged `Project=jobpermit`. To see per-project cost, activate the `Project` tag
 under Billing > Cost allocation tags. This is a one-time manual step.
 
 ## Teardown
@@ -214,14 +270,10 @@ cd ../bootstrap && terraform destroy                # deploy role, boundary, bud
 
 ## Repository layout
 
-The project was first called FlowForge. The Python packages, environment variables and AWS resources
-still use `flowforge` as their identifier, because renaming the deployed tables and buckets would
-mean recreating them.
-
 ```
-packages/workflow-schema/   flowforge_schema: spec model, validator, strict YAML loader, run/registry records
-services/worker/            flowforge_worker: tasks, step runner, worker Lambda, DynamoDB/S3 store
-services/control-api/       flowforge_api: FastAPI control API, executors, Lambda entry point
+packages/workflow-schema/   jobpermit_schema: spec model, validator, strict YAML loader, run/registry records
+services/worker/            jobpermit_worker: tasks, step runner, worker Lambda, DynamoDB/S3 store
+services/control-api/       jobpermit_api: FastAPI control API, executors, Lambda entry point
 workflows/                  example workflow specs (validated by the test suite)
 infra/terraform/bootstrap/  state bucket, CI deploy role (OIDC), permission boundary, budget alert
 infra/terraform/app/        tables, bucket, Lambdas, state machine, HTTP API, schedules, event rule, alarm
@@ -247,4 +299,4 @@ docs/                       architecture, threat model, runbook, benchmark, diag
 - [Runbook](docs/runbook.md): reading a failed run, alarm response, every failure outcome and the
   test that covers it.
 - [Benchmark](docs/benchmark.md): measured results only, each with its command and date.
-- [Spec](02_flowforge_SPEC.md): the full scope and milestones.
+- [Spec](02_jobpermit_SPEC.md): the full scope and milestones.

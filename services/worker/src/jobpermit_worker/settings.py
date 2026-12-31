@@ -22,14 +22,14 @@ class Settings:
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Self:
         try:
             return cls(
-                workflows_table=env["FLOWFORGE_WORKFLOWS_TABLE"],
-                runs_table=env["FLOWFORGE_RUNS_TABLE"],
-                artefacts_bucket=env["FLOWFORGE_ARTEFACTS_BUCKET"],
-                state_machine_arn=env.get("FLOWFORGE_STATE_MACHINE_ARN"),
-                approver_arns=frozenset(env.get("FLOWFORGE_APPROVER_ARNS", "").split()),
-                schedule_group=env.get("FLOWFORGE_SCHEDULE_GROUP"),
-                schedule_target_arn=env.get("FLOWFORGE_SCHEDULE_TARGET_ARN"),
-                schedule_role_arn=env.get("FLOWFORGE_SCHEDULE_ROLE_ARN"),
+                workflows_table=env["JOBPERMIT_WORKFLOWS_TABLE"],
+                runs_table=env["JOBPERMIT_RUNS_TABLE"],
+                artefacts_bucket=env["JOBPERMIT_ARTEFACTS_BUCKET"],
+                state_machine_arn=env.get("JOBPERMIT_STATE_MACHINE_ARN"),
+                approver_arns=frozenset(env.get("JOBPERMIT_APPROVER_ARNS", "").split()),
+                schedule_group=env.get("JOBPERMIT_SCHEDULE_GROUP"),
+                schedule_target_arn=env.get("JOBPERMIT_SCHEDULE_TARGET_ARN"),
+                schedule_role_arn=env.get("JOBPERMIT_SCHEDULE_ROLE_ARN"),
             )
         except KeyError as exc:
             raise RuntimeError(f"missing environment variable {exc.args[0]}") from None

@@ -9,11 +9,11 @@ import pytest
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 
-from flowforge_api.app import create_app, get_caller
-from flowforge_api.executor import StepFunctionsExecutor
-from flowforge_schema import RunStatus, StepStatus
-from flowforge_worker import handler as worker
-from flowforge_worker.runner import new_pending_run, new_run_id
+from jobpermit_api.app import create_app, get_caller
+from jobpermit_api.executor import StepFunctionsExecutor
+from jobpermit_schema import RunStatus, StepStatus
+from jobpermit_worker import handler as worker
+from jobpermit_worker.runner import new_pending_run, new_run_id
 
 from .conftest import APPROVER
 
