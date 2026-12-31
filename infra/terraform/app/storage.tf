@@ -1,4 +1,4 @@
-# Key layout must match services/worker/src/flowforge_worker/store.py.
+# Key layout must match services/worker/src/jobpermit_worker/store.py.
 
 resource "aws_dynamodb_table" "workflows" {
   name         = "${var.project}-workflows"

@@ -11,7 +11,7 @@ from typing import Any, Protocol
 
 from botocore.exceptions import ClientError
 
-from flowforge_schema import RegisteredWorkflow, ScheduleTrigger
+from jobpermit_schema import RegisteredWorkflow, ScheduleTrigger
 
 
 class ScheduleRejectedError(Exception):

@@ -6,7 +6,7 @@ from typing import Any, Final, Literal
 
 from pydantic import BaseModel
 
-from flowforge_schema.tasks import TaskName
+from jobpermit_schema.tasks import TaskName
 
 
 class RunStatus(StrEnum):

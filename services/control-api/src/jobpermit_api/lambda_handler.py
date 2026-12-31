@@ -7,11 +7,11 @@ schedules, approver allowlist. Settings come from the environment variables Terr
 import boto3
 from mangum import Mangum
 
-from flowforge_api.app import create_app
-from flowforge_api.executor import StepFunctionsExecutor
-from flowforge_api.schedules import EventBridgeSchedules
-from flowforge_worker.settings import Settings
-from flowforge_worker.store import DynamoStore
+from jobpermit_api.app import create_app
+from jobpermit_api.executor import StepFunctionsExecutor
+from jobpermit_api.schedules import EventBridgeSchedules
+from jobpermit_worker.settings import Settings
+from jobpermit_worker.store import DynamoStore
 
 _settings = Settings.from_env()
 if not (
@@ -20,7 +20,7 @@ if not (
     and _settings.schedule_target_arn
     and _settings.schedule_role_arn
 ):
-    raise RuntimeError("missing FLOWFORGE_STATE_MACHINE_ARN or FLOWFORGE_SCHEDULE_* variables")
+    raise RuntimeError("missing JOBPERMIT_STATE_MACHINE_ARN or JOBPERMIT_SCHEDULE_* variables")
 _store = DynamoStore.from_settings(_settings)
 _executor = StepFunctionsExecutor(
     boto3.client("stepfunctions"), _settings.state_machine_arn, _store

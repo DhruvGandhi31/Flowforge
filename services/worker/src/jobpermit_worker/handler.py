@@ -21,7 +21,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-from flowforge_schema import (
+from jobpermit_schema import (
     RunError,
     RunRecord,
     StepResult,
@@ -29,13 +29,13 @@ from flowforge_schema import (
     TaskName,
     WorkflowSpec,
 )
-from flowforge_worker.model import ModelClient, offline_model
-from flowforge_worker.runner import execute_step, finalize_record
-from flowforge_worker.settings import Settings
-from flowforge_worker.store import ArtefactStore, DynamoBudget, DynamoStore, StepStateError
-from flowforge_worker.tasks import BUILTIN_TASKS, TaskFn, TransientTaskError
+from jobpermit_worker.model import ModelClient, offline_model
+from jobpermit_worker.runner import execute_step, finalize_record
+from jobpermit_worker.settings import Settings
+from jobpermit_worker.store import ArtefactStore, DynamoBudget, DynamoStore, StepStateError
+from jobpermit_worker.tasks import BUILTIN_TASKS, TaskFn, TransientTaskError
 
-logger = logging.getLogger("flowforge.worker")
+logger = logging.getLogger("jobpermit.worker")
 
 # Return before Lambda's own timeout so the result is recorded instead of lost.
 LAMBDA_SAFETY_SECONDS: Final = 5.0

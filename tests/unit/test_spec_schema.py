@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 import yaml
 
-from flowforge_schema import (
+from jobpermit_schema import (
     TASK_CATALOGUE,
     TASK_NAMES,
     ScheduleTrigger,
@@ -13,7 +13,7 @@ from flowforge_schema import (
     WorkflowSpec,
     parse_spec,
 )
-from flowforge_schema.__main__ import main as validate_cli
+from jobpermit_schema.__main__ import main as validate_cli
 
 
 def _parse(data: dict[str, Any]) -> WorkflowSpec:

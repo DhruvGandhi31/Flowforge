@@ -17,7 +17,7 @@ from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from flowforge_schema import (
+from jobpermit_schema import (
     DataQualityParams,
     PublishReportParams,
     ReadFixtureParams,
@@ -26,7 +26,7 @@ from flowforge_schema import (
     TaskName,
     TaskParams,
 )
-from flowforge_worker.model import Budget
+from jobpermit_worker.model import Budget
 
 MAX_PROMPT_EVENTS: Final = 20
 MAX_MESSAGE_CHARS: Final = 200
@@ -85,7 +85,7 @@ def _upstream_records(ctx: TaskContext) -> list[Any]:
 
 
 def available_fixtures() -> frozenset[str]:
-    folder = files("flowforge_worker") / "fixtures"
+    folder = files("jobpermit_worker") / "fixtures"
     return frozenset(
         p.name.removesuffix(".json") for p in folder.iterdir() if p.name.endswith(".json")
     )
@@ -95,7 +95,7 @@ def read_fixture(ctx: TaskContext) -> dict[str, Any]:
     name = _params(ctx, ReadFixtureParams).fixture
     if name not in available_fixtures():  # allowlist, on top of the schema's name pattern
         raise TaskError(f"unknown fixture '{name}'")
-    doc = json.loads((files("flowforge_worker") / "fixtures" / f"{name}.json").read_text("utf-8"))
+    doc = json.loads((files("jobpermit_worker") / "fixtures" / f"{name}.json").read_text("utf-8"))
     return {"fixture": name, "synthetic": bool(doc.get("synthetic")), "records": doc["records"]}
 
 

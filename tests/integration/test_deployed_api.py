@@ -10,23 +10,23 @@ import boto3
 import pytest
 from fastapi.testclient import TestClient
 
-from flowforge_api.app import create_app
-from flowforge_api.executor import StepFunctionsExecutor
-from flowforge_schema import RunStatus, StepStatus
+from jobpermit_api.app import create_app
+from jobpermit_api.executor import StepFunctionsExecutor
+from jobpermit_schema import RunStatus, StepStatus
 
 ASL = Path(__file__).resolve().parents[2] / "infra/terraform/app/state_machine.asl.json"
-FAKE_WORKER = "arn:aws:lambda:ap-southeast-2:123456789012:function:flowforge-worker"
+FAKE_WORKER = "arn:aws:lambda:ap-southeast-2:123456789012:function:jobpermit-worker"
 
 
 @pytest.fixture
 def state_machine_arn(settings, monkeypatch) -> str:
     definition = ASL.read_text(encoding="utf-8").replace("${worker_function_arn}", FAKE_WORKER)
     arn = boto3.client("stepfunctions").create_state_machine(
-        name="flowforge-run-executor",
+        name="jobpermit-run-executor",
         definition=definition,
-        roleArn="arn:aws:iam::123456789012:role/flowforge-runtime-step-functions",
+        roleArn="arn:aws:iam::123456789012:role/jobpermit-runtime-step-functions",
     )["stateMachineArn"]
-    monkeypatch.setenv("FLOWFORGE_STATE_MACHINE_ARN", arn)
+    monkeypatch.setenv("JOBPERMIT_STATE_MACHINE_ARN", arn)
     return arn
 
 
@@ -113,8 +113,8 @@ def _http_event(method: str, path: str, body: object = None) -> dict:
 
 
 def test_lambda_entry_point_serves_the_api(state_machine_arn, example_yaml):
-    sys.modules.pop("flowforge_api.lambda_handler", None)
-    module = importlib.import_module("flowforge_api.lambda_handler")
+    sys.modules.pop("jobpermit_api.lambda_handler", None)
+    module = importlib.import_module("jobpermit_api.lambda_handler")
     context = SimpleNamespace()
 
     created = module.handler(
@@ -128,4 +128,4 @@ def test_lambda_entry_point_serves_the_api(state_machine_arn, example_yaml):
     assert json.loads(submitted["body"])["status"] == "pending"
     missing = module.handler(_http_event("GET", "/runs/nope"), context)
     assert missing["statusCode"] == 404
-    sys.modules.pop("flowforge_api.lambda_handler", None)
+    sys.modules.pop("jobpermit_api.lambda_handler", None)

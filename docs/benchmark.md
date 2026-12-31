@@ -19,6 +19,8 @@ synthetic data are labelled synthetic.
 
 **2026-12-20T16:14Z, local Windows 11, Python 3.12.16**
 
+The packages were renamed on 2027-01-01. Commands below use the new names; the runs used the old ones.
+
 `python -m pytest` reported `115 passed in 5.15s` (re-run: `115 passed in 4.90s`):
 - `tests/unit`: 68 tests
 - `tests/integration` (API contract): 25 tests
@@ -27,8 +29,8 @@ synthetic data are labelled synthetic.
 The slowest test was the timeout test (1.01s, by design: `max_runtime_seconds: 1`).
 
 **Local runner on the example workflows (synthetic data), same date.** Fixture: 16 synthetic records.
-`python -m flowforge_worker workflows/security-event-summary.yaml` returned `succeeded` with
-`model_calls: 1`, using the offline stub, so no real model was called. `python -m flowforge_worker
+`python -m jobpermit_worker workflows/security-event-summary.yaml` returned `succeeded` with
+`model_calls: 1`, using the offline stub, so no real model was called. `python -m jobpermit_worker
 workflows/event-data-quality.yaml` returned `succeeded` and found the planted defects: 1 duplicate
 id, 1 missing severity, 1 non-object record.
 

@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from flowforge_schema import TERMINAL_RUN_STATUSES, RunStatus, StepStatus
-from flowforge_worker import handler as worker
-from flowforge_worker.runner import new_pending_run, new_run_id
-from flowforge_worker.store import StepStateError
-from flowforge_worker.tasks import BUILTIN_TASKS, TaskError, TransientTaskError
+from jobpermit_schema import TERMINAL_RUN_STATUSES, RunStatus, StepStatus
+from jobpermit_worker import handler as worker
+from jobpermit_worker.runner import new_pending_run, new_run_id
+from jobpermit_worker.store import StepStateError
+from jobpermit_worker.tasks import BUILTIN_TASKS, TaskError, TransientTaskError
 
 from .conftest import WorkerCrash
 

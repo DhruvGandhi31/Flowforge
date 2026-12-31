@@ -7,17 +7,17 @@ import pytest
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 
-from flowforge_api.app import create_app, get_caller
-from flowforge_api.executor import StepFunctionsExecutor
-from flowforge_api.schedule_handler import ScheduleEvent, trigger
-from flowforge_api.schedules import EventBridgeSchedules
-from flowforge_api.submission import run_id_for
-from flowforge_schema import RunStatus
-from flowforge_worker.runner import new_pending_run
+from jobpermit_api.app import create_app, get_caller
+from jobpermit_api.executor import StepFunctionsExecutor
+from jobpermit_api.schedule_handler import ScheduleEvent, trigger
+from jobpermit_api.schedules import EventBridgeSchedules
+from jobpermit_api.submission import run_id_for
+from jobpermit_schema import RunStatus
+from jobpermit_worker.runner import new_pending_run
 
 from .conftest import SCHEDULER_ROLE_ARN, TRIGGER_ARN
 
-GROUP = "flowforge-workflows"
+GROUP = "jobpermit-workflows"
 RUN = {"workflow": "security-event-summary", "version": 1}
 
 

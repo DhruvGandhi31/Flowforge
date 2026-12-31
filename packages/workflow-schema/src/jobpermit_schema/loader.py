@@ -10,7 +10,7 @@ from typing import Any, Final
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from flowforge_schema.spec import WorkflowSpec
+from jobpermit_schema.spec import WorkflowSpec
 
 MAX_SPEC_BYTES: Final = 64 * 1024
 

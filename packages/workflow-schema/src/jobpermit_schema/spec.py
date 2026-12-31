@@ -21,7 +21,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from flowforge_schema.tasks import TASK_CATALOGUE, TaskName
+from jobpermit_schema.tasks import TASK_CATALOGUE, TaskName
 
 # Platform ceilings: a workflow's policy can be tighter, never looser.
 MAX_STEPS: Final = 20

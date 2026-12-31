@@ -17,8 +17,8 @@ locals {
   state_machine_arn = "${local.arn_prefix}:states:${var.region}:${local.account_id}:stateMachine:${local.state_machine_name}"
 
   lambda_env = {
-    FLOWFORGE_WORKFLOWS_TABLE  = aws_dynamodb_table.workflows.name
-    FLOWFORGE_RUNS_TABLE       = aws_dynamodb_table.runs.name
-    FLOWFORGE_ARTEFACTS_BUCKET = aws_s3_bucket.artefacts.bucket
+    JOBPERMIT_WORKFLOWS_TABLE  = aws_dynamodb_table.workflows.name
+    JOBPERMIT_RUNS_TABLE       = aws_dynamodb_table.runs.name
+    JOBPERMIT_ARTEFACTS_BUCKET = aws_s3_bucket.artefacts.bucket
   }
 }

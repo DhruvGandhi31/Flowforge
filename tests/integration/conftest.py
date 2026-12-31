@@ -11,11 +11,11 @@ import botocore.session
 import pytest
 from moto import mock_aws
 
-from flowforge_schema import TASK_CATALOGUE, RegisteredWorkflow, RunRecord, parse_spec
-from flowforge_worker.handler import MAX_RETRIES, finalize, request_approval, run_step
-from flowforge_worker.settings import Settings
-from flowforge_worker.store import ALL_RUNS_INDEX, BY_WORKFLOW_INDEX, ArtefactStore, DynamoStore
-from flowforge_worker.tasks import TransientTaskError
+from jobpermit_schema import TASK_CATALOGUE, RegisteredWorkflow, RunRecord, parse_spec
+from jobpermit_worker.handler import MAX_RETRIES, finalize, request_approval, run_step
+from jobpermit_worker.settings import Settings
+from jobpermit_worker.store import ALL_RUNS_INDEX, BY_WORKFLOW_INDEX, ArtefactStore, DynamoStore
+from jobpermit_worker.tasks import TransientTaskError
 
 # botocore's service definitions are read-only files; share one loader instead of re-reading them
 # from disk for every test (each mock_aws starts a new session).
@@ -29,13 +29,13 @@ def _shared_loader(search_path_string: str | None = None) -> botocore.loaders.Lo
 
 
 REGION = "ap-southeast-2"
-TRIGGER_ARN = "arn:aws:lambda:ap-southeast-2:123456789012:function:flowforge-schedule-trigger"
-SCHEDULER_ROLE_ARN = "arn:aws:iam::123456789012:role/flowforge-runtime-scheduler"
+TRIGGER_ARN = "arn:aws:lambda:ap-southeast-2:123456789012:function:jobpermit-schedule-trigger"
+SCHEDULER_ROLE_ARN = "arn:aws:iam::123456789012:role/jobpermit-runtime-scheduler"
 APPROVER = "arn:aws:iam::123456789012:user/approver"
 SETTINGS = Settings(
-    workflows_table="flowforge-workflows",
-    runs_table="flowforge-runs",
-    artefacts_bucket="flowforge-artefacts-test",
+    workflows_table="jobpermit-workflows",
+    runs_table="jobpermit-runs",
+    artefacts_bucket="jobpermit-artefacts-test",
 )
 
 
@@ -97,13 +97,13 @@ def settings(aws, monkeypatch) -> Settings:
         Bucket=SETTINGS.artefacts_bucket,
         CreateBucketConfiguration={"LocationConstraint": REGION},
     )
-    monkeypatch.setenv("FLOWFORGE_WORKFLOWS_TABLE", SETTINGS.workflows_table)
-    monkeypatch.setenv("FLOWFORGE_RUNS_TABLE", SETTINGS.runs_table)
-    monkeypatch.setenv("FLOWFORGE_ARTEFACTS_BUCKET", SETTINGS.artefacts_bucket)
-    monkeypatch.setenv("FLOWFORGE_SCHEDULE_GROUP", "flowforge-workflows")
-    monkeypatch.setenv("FLOWFORGE_SCHEDULE_TARGET_ARN", TRIGGER_ARN)
-    monkeypatch.setenv("FLOWFORGE_SCHEDULE_ROLE_ARN", SCHEDULER_ROLE_ARN)
-    monkeypatch.setenv("FLOWFORGE_APPROVER_ARNS", APPROVER)
+    monkeypatch.setenv("JOBPERMIT_WORKFLOWS_TABLE", SETTINGS.workflows_table)
+    monkeypatch.setenv("JOBPERMIT_RUNS_TABLE", SETTINGS.runs_table)
+    monkeypatch.setenv("JOBPERMIT_ARTEFACTS_BUCKET", SETTINGS.artefacts_bucket)
+    monkeypatch.setenv("JOBPERMIT_SCHEDULE_GROUP", "jobpermit-workflows")
+    monkeypatch.setenv("JOBPERMIT_SCHEDULE_TARGET_ARN", TRIGGER_ARN)
+    monkeypatch.setenv("JOBPERMIT_SCHEDULE_ROLE_ARN", SCHEDULER_ROLE_ARN)
+    monkeypatch.setenv("JOBPERMIT_APPROVER_ARNS", APPROVER)
     return SETTINGS
 
 

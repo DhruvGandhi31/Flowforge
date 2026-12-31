@@ -1,8 +1,8 @@
 """JobPermit workflow spec schema, validator and run record models."""
 
-from flowforge_schema.loader import MAX_SPEC_BYTES, SpecIssue, SpecValidationError, parse_spec
-from flowforge_schema.registry import RegisteredWorkflow
-from flowforge_schema.runs import (
+from jobpermit_schema.loader import MAX_SPEC_BYTES, SpecIssue, SpecValidationError, parse_spec
+from jobpermit_schema.registry import RegisteredWorkflow
+from jobpermit_schema.runs import (
     TERMINAL_RUN_STATUSES,
     Approval,
     RunError,
@@ -11,7 +11,7 @@ from flowforge_schema.runs import (
     StepResult,
     StepStatus,
 )
-from flowforge_schema.spec import (
+from jobpermit_schema.spec import (
     NAME_PATTERN,
     Policy,
     ScheduleTrigger,
@@ -19,7 +19,7 @@ from flowforge_schema.spec import (
     WorkflowName,
     WorkflowSpec,
 )
-from flowforge_schema.tasks import (
+from jobpermit_schema.tasks import (
     TASK_CATALOGUE,
     TASK_NAMES,
     DataQualityParams,

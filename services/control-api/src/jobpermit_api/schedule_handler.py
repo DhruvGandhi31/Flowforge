@@ -11,14 +11,14 @@ from typing import Any
 import boto3
 from pydantic import BaseModel, ConfigDict, Field
 
-from flowforge_api.executor import Executor, StepFunctionsExecutor
-from flowforge_api.store import Store
-from flowforge_api.submission import submit
-from flowforge_schema import WorkflowName
-from flowforge_worker.settings import Settings
-from flowforge_worker.store import DynamoStore
+from jobpermit_api.executor import Executor, StepFunctionsExecutor
+from jobpermit_api.store import Store
+from jobpermit_api.submission import submit
+from jobpermit_schema import WorkflowName
+from jobpermit_worker.settings import Settings
+from jobpermit_worker.store import DynamoStore
 
-logger = logging.getLogger("flowforge.schedule")
+logger = logging.getLogger("jobpermit.schedule")
 
 
 class ScheduleEvent(BaseModel):
@@ -32,7 +32,7 @@ class ScheduleEvent(BaseModel):
 def _resources() -> tuple[Store, Executor]:
     settings = Settings.from_env()
     if not settings.state_machine_arn:
-        raise RuntimeError("missing environment variable FLOWFORGE_STATE_MACHINE_ARN")
+        raise RuntimeError("missing environment variable JOBPERMIT_STATE_MACHINE_ARN")
     store = DynamoStore.from_settings(settings)
     client = boto3.client("stepfunctions")
     return store, StepFunctionsExecutor(client, settings.state_machine_arn, store)

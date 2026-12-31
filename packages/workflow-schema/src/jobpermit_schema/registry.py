@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from flowforge_schema.spec import WorkflowSpec
+from jobpermit_schema.spec import WorkflowSpec
 
 
 class RegisteredWorkflow(BaseModel):

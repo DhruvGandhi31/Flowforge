@@ -49,7 +49,7 @@ def write_zip(source: Path, output: Path) -> int:
 
 
 def main() -> int:
-    stage = Path(tempfile.mkdtemp(prefix="flowforge-lambda-"))
+    stage = Path(tempfile.mkdtemp(prefix="jobpermit-lambda-"))
     pip_install(stage, *PLATFORM_ARGS, "-r", "requirements-lambda.txt")
     pip_install(stage, "--no-deps", *LOCAL_PACKAGES)
     count = write_zip(stage, OUTPUT)

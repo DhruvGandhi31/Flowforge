@@ -1,4 +1,4 @@
-"""Local runner CLI: ``python -m flowforge_worker workflows/security-event-summary.yaml``.
+"""Local runner CLI: ``python -m jobpermit_worker workflows/security-event-summary.yaml``.
 
 Validates the spec, runs it in-process with the offline model stub, prints the run record as
 JSON. A side-effecting step fails unless ``--approve`` is given; locally it publishes nowhere.
@@ -10,12 +10,12 @@ import logging
 import sys
 from pathlib import Path
 
-from flowforge_schema import RunStatus, SpecValidationError, parse_spec
-from flowforge_worker.runner import run_workflow
+from jobpermit_schema import RunStatus, SpecValidationError, parse_spec
+from jobpermit_worker.runner import run_workflow
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m flowforge_worker", description=__doc__)
+    parser = argparse.ArgumentParser(prog="python -m jobpermit_worker", description=__doc__)
     parser.add_argument("spec", type=Path, help="workflow spec YAML file")
     parser.add_argument("--approve", action="store_true", help="approve the side-effecting step")
     args = parser.parse_args(argv)

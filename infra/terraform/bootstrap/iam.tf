@@ -104,7 +104,7 @@ data "aws_iam_policy_document" "runtime_boundary" {
 
 resource "aws_iam_policy" "runtime_boundary" {
   name        = local.boundary_name
-  description = "Permission boundary for every FlowForge runtime role."
+  description = "Permission boundary for every JobPermit runtime role."
   policy      = data.aws_iam_policy_document.runtime_boundary.json
 }
 

@@ -3,11 +3,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from flowforge_api.app import create_app
-from flowforge_api.executor import LocalExecutor
-from flowforge_api.store import InMemoryStore
-from flowforge_schema import TERMINAL_RUN_STATUSES, RunRecord
-from flowforge_worker.tasks import BUILTIN_TASKS
+from jobpermit_api.app import create_app
+from jobpermit_api.executor import LocalExecutor
+from jobpermit_api.store import InMemoryStore
+from jobpermit_schema import TERMINAL_RUN_STATUSES, RunRecord
+from jobpermit_worker.tasks import BUILTIN_TASKS
 
 EXPECTED_ROUTES = {
     ("POST", "/workflows"),

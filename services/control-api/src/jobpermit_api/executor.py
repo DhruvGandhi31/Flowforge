@@ -16,8 +16,8 @@ from typing import Any, Literal, Protocol
 
 from botocore.exceptions import ClientError
 
-from flowforge_api.store import InMemoryStore
-from flowforge_schema import (
+from jobpermit_api.store import InMemoryStore
+from jobpermit_schema import (
     TASK_CATALOGUE,
     TERMINAL_RUN_STATUSES,
     RunRecord,
@@ -25,11 +25,11 @@ from flowforge_schema import (
     TaskName,
     WorkflowSpec,
 )
-from flowforge_worker.runner import finalize_record, run_workflow
-from flowforge_worker.store import ApprovalStateError, DynamoStore
-from flowforge_worker.tasks import BUILTIN_TASKS, TaskFn
+from jobpermit_worker.runner import finalize_record, run_workflow
+from jobpermit_worker.store import ApprovalStateError, DynamoStore
+from jobpermit_worker.tasks import BUILTIN_TASKS, TaskFn
 
-logger = logging.getLogger("flowforge.api")
+logger = logging.getLogger("jobpermit.api")
 
 
 Decision = Literal["approve", "reject"]

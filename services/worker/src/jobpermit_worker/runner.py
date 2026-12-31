@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal
 
-from flowforge_schema import (
+from jobpermit_schema import (
     TASK_CATALOGUE,
     RunError,
     RunRecord,
@@ -27,14 +27,14 @@ from flowforge_schema import (
     TaskName,
     WorkflowSpec,
 )
-from flowforge_worker.model import (
+from jobpermit_worker.model import (
     Budget,
     ModelBudget,
     ModelBudgetExceededError,
     ModelClient,
     offline_model,
 )
-from flowforge_worker.tasks import (
+from jobpermit_worker.tasks import (
     BUILTIN_TASKS,
     Publisher,
     TaskContext,
@@ -43,7 +43,7 @@ from flowforge_worker.tasks import (
     offline_publisher,
 )
 
-logger = logging.getLogger("flowforge.runner")
+logger = logging.getLogger("jobpermit.runner")
 
 # Step Functions caps state payloads at 256 KiB; enforce the same bound locally.
 MAX_OUTPUT_BYTES: Final = 256 * 1024
